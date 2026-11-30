@@ -1,5 +1,9 @@
 package com.tempchat.app.session
 
+import com.tempchat.app.bluetooth.BluetoothAvailability
+import com.tempchat.app.bluetooth.BluetoothController
+import com.tempchat.app.bluetooth.BluetoothDeviceItem
+import com.tempchat.app.bluetooth.BluetoothTransportEvent
 import com.tempchat.app.storage.CleanupResult
 import com.tempchat.app.storage.TempStorageCleaner
 import kotlinx.coroutines.CoroutineDispatcher
@@ -13,10 +17,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Single lifecycle owner for the active TempChat session and temporary storage cleanup.
+ * Single lifecycle owner for the active TempChat session, Bluetooth connection state,
+ * and temporary storage cleanup.
  */
 class SessionManager(
     private val storageCleaner: TempStorageCleaner,
+    private val bluetoothController: BluetoothController,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
@@ -24,24 +30,341 @@ class SessionManager(
     private val _uiState = MutableStateFlow(SessionUiState())
     val uiState: StateFlow<SessionUiState> = _uiState.asStateFlow()
 
+    init {
+        scope.launch {
+            bluetoothController.events.collect { event ->
+                handleTransportEvent(event)
+            }
+        }
+    }
+
     fun runStartupCleanup() {
         _uiState.update { it.copy(cleanupStatus = CleanupStatus.CLEANING, failedCleanupCount = 0) }
         scope.launch {
-            when (val result = storageCleaner.cleanupSessionData()) {
-                CleanupResult.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            cleanupStatus = CleanupStatus.CLEAN,
-                            failedCleanupCount = 0,
+            performCleanup()
+        }
+    }
+
+    fun startRoleEntry(role: SessionRole, hasRequiredPermissions: Boolean) {
+        if (role == SessionRole.NONE) return
+        val availability = bluetoothController.checkAvailability()
+        if (availability == BluetoothAvailability.UNSUPPORTED) {
+            _uiState.update {
+                it.copy(
+                    bluetoothUnsupported = true,
+                    bluetoothDisabledPrompt = false,
+                    statusMessage = "Perangkat ini tidak mendukung Bluetooth.",
+                )
+            }
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                bluetoothUnsupported = false,
+                permissionDeniedPermanently = false,
+                statusMessage = null,
+            )
+        }
+
+        if (!hasRequiredPermissions) {
+            _uiState.update { it.copy(pendingPermissionRole = role) }
+            return
+        }
+
+        proceedAfterPermissionsGranted(role)
+    }
+
+    fun dismissPermissionRationale() {
+        _uiState.update { it.copy(pendingPermissionRole = null) }
+    }
+
+    fun clearPendingPermissionPrompt() {
+        _uiState.update { it.copy(pendingPermissionRole = null) }
+    }
+
+    fun onPermissionsResult(role: SessionRole, granted: Boolean, permanentlyDenied: Boolean) {
+        _uiState.update { it.copy(pendingPermissionRole = null) }
+        if (!granted) {
+            _uiState.update {
+                it.copy(
+                    permissionDeniedPermanently = permanentlyDenied,
+                    statusMessage = if (permanentlyDenied) {
+                        "Izin Bluetooth ditolak permanen. Aktifkan izin melalui Pengaturan aplikasi."
+                    } else {
+                        "Izin Bluetooth diperlukan untuk membuat atau bergabung ke sesi."
+                    },
+                )
+            }
+            return
+        }
+        proceedAfterPermissionsGranted(role)
+    }
+
+    fun onBluetoothEnableResult(role: SessionRole, enabled: Boolean, hasRequiredPermissions: Boolean) {
+        _uiState.update { it.copy(bluetoothDisabledPrompt = false) }
+        if (!enabled) {
+            _uiState.update {
+                it.copy(
+                    statusMessage = "Bluetooth tetap nonaktif. Aktifkan Bluetooth terlebih dahulu untuk memulai sesi.",
+                )
+            }
+            return
+        }
+        if (role != SessionRole.NONE && hasRequiredPermissions) {
+            proceedAfterPermissionsGranted(role)
+        }
+    }
+
+    fun refreshBondedDevices() {
+        val bonded = bluetoothController.getBondedDevices()
+        _uiState.update { it.copy(bondedDevices = bonded) }
+    }
+
+    fun startDeviceDiscovery() {
+        refreshBondedDevices()
+        bluetoothController.startDiscovery()
+    }
+
+    fun stopDeviceDiscovery() {
+        bluetoothController.stopDiscovery()
+    }
+
+    fun connectToDevice(device: BluetoothDeviceItem) {
+        _uiState.update {
+            it.copy(
+                connectionStatus = ConnectionStatus.CONNECTING,
+                connectingPeerName = device.name,
+                statusMessage = null,
+            )
+        }
+        bluetoothController.connectToDevice(device)
+    }
+
+    fun cancelSetupOrDiscovery() {
+        bluetoothController.closeSession()
+        _uiState.update {
+            it.copy(
+                connectionStatus = ConnectionStatus.IDLE,
+                activeRole = SessionRole.NONE,
+                bondedDevices = emptyList(),
+                discoveredDevices = emptyList(),
+                isScanning = false,
+                connectingPeerName = null,
+                connectedPeerName = null,
+                statusMessage = null,
+            )
+        }
+    }
+
+    fun endSession() {
+        bluetoothController.closeSession()
+        scope.launch {
+            performCleanup()
+        }
+        _uiState.update {
+            it.copy(
+                connectionStatus = ConnectionStatus.ENDED,
+                isScanning = false,
+                connectingPeerName = null,
+                connectedPeerName = null,
+                statusMessage = null,
+            )
+        }
+    }
+
+    fun returnToHome() {
+        bluetoothController.closeSession()
+        _uiState.update {
+            it.copy(
+                connectionStatus = ConnectionStatus.IDLE,
+                activeRole = SessionRole.NONE,
+                bondedDevices = emptyList(),
+                discoveredDevices = emptyList(),
+                isScanning = false,
+                connectingPeerName = null,
+                connectedPeerName = null,
+                statusMessage = null,
+                bluetoothDisabledPrompt = false,
+                permissionDeniedPermanently = false,
+            )
+        }
+    }
+
+    fun dismissNotice() {
+        _uiState.update {
+            it.copy(
+                statusMessage = null,
+                bluetoothDisabledPrompt = false,
+                permissionDeniedPermanently = false,
+            )
+        }
+    }
+
+    private fun proceedAfterPermissionsGranted(role: SessionRole) {
+        when (bluetoothController.checkAvailability()) {
+            BluetoothAvailability.UNSUPPORTED -> {
+                _uiState.update {
+                    it.copy(
+                        bluetoothUnsupported = true,
+                        statusMessage = "Perangkat ini tidak mendukung Bluetooth.",
+                    )
+                }
+                return
+            }
+
+            BluetoothAvailability.DISABLED -> {
+                _uiState.update {
+                    it.copy(
+                        activeRole = role,
+                        bluetoothDisabledPrompt = true,
+                        statusMessage = "Bluetooth sedang mati. Aktifkan Bluetooth untuk melanjutkan.",
+                    )
+                }
+                return
+            }
+
+            BluetoothAvailability.READY -> Unit
+        }
+
+        when (role) {
+            SessionRole.HOST -> {
+                _uiState.update {
+                    it.copy(
+                        activeRole = SessionRole.HOST,
+                        connectionStatus = ConnectionStatus.WAITING,
+                        bluetoothDisabledPrompt = false,
+                        statusMessage = null,
+                    )
+                }
+                bluetoothController.startHosting()
+            }
+
+            SessionRole.PARTICIPANT -> {
+                val bonded = bluetoothController.getBondedDevices()
+                _uiState.update {
+                    it.copy(
+                        activeRole = SessionRole.PARTICIPANT,
+                        connectionStatus = ConnectionStatus.SEARCHING,
+                        bondedDevices = bonded,
+                        discoveredDevices = emptyList(),
+                        bluetoothDisabledPrompt = false,
+                        statusMessage = null,
+                    )
+                }
+            }
+
+            SessionRole.NONE -> Unit
+        }
+    }
+
+    private fun handleTransportEvent(event: BluetoothTransportEvent) {
+        when (event) {
+            BluetoothTransportEvent.WaitingForPeer -> {
+                _uiState.update {
+                    it.copy(
+                        connectionStatus = ConnectionStatus.WAITING,
+                        statusMessage = null,
+                    )
+                }
+            }
+
+            is BluetoothTransportEvent.Connecting -> {
+                _uiState.update {
+                    it.copy(
+                        connectionStatus = ConnectionStatus.CONNECTING,
+                        connectingPeerName = event.peerName,
+                        isScanning = false,
+                    )
+                }
+            }
+
+            is BluetoothTransportEvent.Connected -> {
+                _uiState.update {
+                    it.copy(
+                        connectionStatus = ConnectionStatus.CONNECTED,
+                        connectedPeerName = event.peerName,
+                        connectingPeerName = null,
+                        isScanning = false,
+                        statusMessage = null,
+                    )
+                }
+            }
+
+            is BluetoothTransportEvent.DiscoveryUpdated -> {
+                _uiState.update { state ->
+                    if (state.connectionStatus == ConnectionStatus.SEARCHING) {
+                        state.copy(
+                            discoveredDevices = event.devices,
+                            isScanning = event.isScanning,
                         )
+                    } else {
+                        state
                     }
                 }
+            }
 
-                is CleanupResult.PartialFailure -> {
+            is BluetoothTransportEvent.Disconnected -> {
+                val shouldMoveToDisconnected = _uiState.value.connectionStatus == ConnectionStatus.CONNECTED
+                if (shouldMoveToDisconnected) {
+                    scope.launch { performCleanup() }
+                }
+                _uiState.update { state ->
+                    if (shouldMoveToDisconnected) {
+                        state.copy(
+                            connectionStatus = ConnectionStatus.DISCONNECTED,
+                            connectedPeerName = null,
+                            connectingPeerName = null,
+                            isScanning = false,
+                            statusMessage = event.reason,
+                        )
+                    } else {
+                        state
+                    }
+                }
+            }
+
+            is BluetoothTransportEvent.Error -> {
+                _uiState.update { state ->
+                    val nextStatus = when (state.connectionStatus) {
+                        ConnectionStatus.CONNECTING -> ConnectionStatus.SEARCHING
+                        ConnectionStatus.WAITING -> ConnectionStatus.IDLE
+                        else -> state.connectionStatus
+                    }
+                    val nextRole = if (nextStatus == ConnectionStatus.IDLE) SessionRole.NONE else state.activeRole
+                    state.copy(
+                        connectionStatus = nextStatus,
+                        activeRole = nextRole,
+                        connectingPeerName = null,
+                        isScanning = false,
+                        statusMessage = event.message,
+                    )
+                }
+            }
+
+            BluetoothTransportEvent.BluetoothTurnedOff -> {
+                val current = _uiState.value.connectionStatus
+                if (current == ConnectionStatus.CONNECTED) {
+                    scope.launch { performCleanup() }
                     _uiState.update {
                         it.copy(
-                            cleanupStatus = CleanupStatus.FAILED,
-                            failedCleanupCount = result.failedCount,
+                            connectionStatus = ConnectionStatus.DISCONNECTED,
+                            connectedPeerName = null,
+                            connectingPeerName = null,
+                            isScanning = false,
+                            bluetoothDisabledPrompt = true,
+                            statusMessage = "Bluetooth dimatikan. Koneksi sesi terputus.",
+                        )
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            connectionStatus = ConnectionStatus.IDLE,
+                            activeRole = SessionRole.NONE,
+                            isScanning = false,
+                            connectingPeerName = null,
+                            bluetoothDisabledPrompt = true,
+                            statusMessage = "Bluetooth dimatikan. Aktifkan Bluetooth untuk memulai sesi.",
                         )
                     }
                 }
@@ -49,12 +372,25 @@ class SessionManager(
         }
     }
 
-    fun openPhase1RolePreview(role: SessionRole) {
-        if (role == SessionRole.NONE) return
-        _uiState.update { it.copy(previewRoleDialog = role) }
-    }
+    private fun performCleanup() {
+        when (val result = storageCleaner.cleanupSessionData()) {
+            CleanupResult.Success -> {
+                _uiState.update {
+                    it.copy(
+                        cleanupStatus = CleanupStatus.CLEAN,
+                        failedCleanupCount = 0,
+                    )
+                }
+            }
 
-    fun dismissPhase1RolePreview() {
-        _uiState.update { it.copy(previewRoleDialog = null) }
+            is CleanupResult.PartialFailure -> {
+                _uiState.update {
+                    it.copy(
+                        cleanupStatus = CleanupStatus.FAILED,
+                        failedCleanupCount = result.failedCount,
+                    )
+                }
+            }
+        }
     }
 }

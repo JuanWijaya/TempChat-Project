@@ -6,16 +6,57 @@
     <string name="action_join_session">Gabung sesi</string>
     <string name="action_retry_cleanup">Bersihkan ulang sisa data</string>
     <string name="action_close">Tutup</string>
+    <string name="action_cancel">Batal</string>
+    <string name="action_back_home">Kembali ke beranda</string>
+    <string name="action_continue">Lanjutkan</string>
+    <string name="action_enable_bluetooth">Aktifkan Bluetooth</string>
+    <string name="action_open_settings">Buka Pengaturan</string>
+    <string name="action_make_discoverable">Buat perangkat dapat ditemukan</string>
+    <string name="action_scan_devices">Pindai perangkat sekitar</string>
+    <string name="action_stop_scan">Hentikan pemindaian</string>
+    <string name="action_end_session">Akhiri sesi</string>
+    <string name="action_confirm_yes">Ya, akhiri</string>
+
     <string name="status_label">Status sesi</string>
     <string name="status_idle">Siap memulai sesi baru</string>
+    <string name="status_searching">Mencari perangkat</string>
+    <string name="status_waiting">Menunggu perangkat lain</string>
+    <string name="status_connecting">Menghubungkan</string>
+    <string name="status_connected">Tersambung</string>
+    <string name="status_disconnected">Terputus</string>
+    <string name="status_ended">Sesi berakhir</string>
+
     <string name="status_cleaning">Memeriksa sisa data sementara...</string>
     <string name="status_cleanup_ok">Tidak ada sisa sesi sebelumnya.</string>
     <string name="status_cleanup_failed">Sebagian berkas sementara gagal dihapus. Coba bersihkan ulang atau mulai ulang aplikasi.</string>
+
     <string name="boundary_title">Batasan penyimpanan sementara</string>
     <string name="boundary_body">Pesan, rekaman suara, foto, dan file sesi hanya disimpan sementara di TempChat dan dibuang saat sesi berakhir. Salinan yang Anda simpan ke perangkat melalui pemilih dokumen tetap ada setelah sesi selesai. Status pairing Bluetooth tetap dikelola oleh sistem Android.</string>
-    <string name="phase1_dialog_title_create">Buat sesi (Tahap 1)</string>
-    <string name="phase1_dialog_title_join">Gabung sesi (Tahap 1)</string>
-    <string name="phase1_dialog_body">Kerangka sesi untuk peran %1$s sudah siap di SessionManager. Penemuan perangkat, permintaan izin Bluetooth, dan koneksi RFCOMM dua arah akan diaktifkan pada Tahap 2.</string>
-    <string name="role_host">Pembuat sesi</string>
-    <string name="role_participant">Peserta</string>
+
+    <string name="permission_rationale_title">Izin Bluetooth diperlukan</string>
+    <string name="permission_rationale_host">TempChat membutuhkan izin Perangkat Terdekat (Bluetooth) agar ponsel Anda dapat menerima koneksi sesi dari ponsel lain secara langsung tanpa internet.</string>
+    <string name="permission_rationale_participant_api31">TempChat membutuhkan izin Perangkat Terdekat (Bluetooth) untuk menemukan dan terhubung ke ponsel Pembuat sesi di sekitar Anda.</string>
+    <string name="permission_rationale_participant_legacy">Pada Android 10 hingga 11, sistem Android mewajibkan izin Lokasi untuk memindai perangkat Bluetooth di sekitar. TempChat tidak mengumpulkan atau menyimpan lokasi Anda.</string>
+    <string name="permission_denied_message">Izin Bluetooth ditolak. Berikan izin saat diminta agar TempChat dapat membuat atau bergabung ke sesi.</string>
+    <string name="permission_permanently_denied_message">Izin Bluetooth ditolak permanen. Buka Pengaturan aplikasi untuk mengaktifkan izin Perangkat Terdekat atau Lokasi, lalu coba lagi.</string>
+
+    <string name="bt_unsupported_message">Perangkat ini tidak mendukung Bluetooth sehingga sesi TempChat tidak dapat dijalankan.</string>
+    <string name="bt_disabled_message">Bluetooth sedang mati. Aktifkan Bluetooth terlebih dahulu untuk memulai atau bergabung ke sesi.</string>
+
+    <string name="host_waiting_title">Menunggu peserta bergabung</string>
+    <string name="host_waiting_body">Pastikan Bluetooth aktif dan tekan tombol di bawah bila perangkat lawan belum menemukan ponsel ini. Minta rekan Anda memilih Gabung sesi di TempChat.</string>
+
+    <string name="join_picker_title">Pilih perangkat Pembuat sesi</string>
+    <string name="join_paired_section">Perangkat tersimpan (ter-pairing)</string>
+    <string name="join_discovered_section">Perangkat di sekitar</string>
+    <string name="join_empty_paired">Belum ada perangkat ter-pairing. Gunakan tombol pindai di bawah atau pairing melalui Bluetooth sistem.</string>
+    <string name="join_empty_discovered">Belum ada perangkat baru ditemukan. Pastikan Pembuat sesi sudah mengaktifkan Buat perangkat dapat ditemukan.</string>
+    <string name="join_connecting_to">Menghubungkan ke %1$s...</string>
+
+    <string name="connected_peer_label">Terhubung dengan %1$s</string>
+    <string name="connected_phase2_notice">Koneksi Bluetooth Classic dua arah sudah aktif. Pertukaran pesan teks, voice note, foto, dan file akan ditambahkan pada tahap berikutnya.</string>
+    <string name="disconnected_notice">Koneksi Bluetooth terputus. Sesi telah dihentikan dan data sementara dibersihkan.</string>
+    <string name="ended_notice">Sesi telah diakhiri dan data sementara TempChat dibersihkan.</string>
+    <string name="end_session_confirm_title">Akhiri sesi?</string>
+    <string name="end_session_confirm_body">Koneksi Bluetooth akan ditutup dan sesi sementara dihentikan.</string>
 </resources>

@@ -1,18 +1,22 @@
 package com.tempchat.app
 
+import com.tempchat.app.bluetooth.BluetoothAvailability
+import com.tempchat.app.bluetooth.BluetoothController
+import com.tempchat.app.bluetooth.BluetoothDeviceItem
+import com.tempchat.app.bluetooth.BluetoothTransportEvent
 import com.tempchat.app.session.CleanupStatus
 import com.tempchat.app.session.ConnectionStatus
 import com.tempchat.app.session.SessionManager
-import com.tempchat.app.session.SessionRole
 import com.tempchat.app.storage.CleanupResult
 import com.tempchat.app.storage.TempStorageCleaner
 import com.tempchat.app.storage.TempStorageManager
 import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -50,6 +54,7 @@ class SessionFoundationTest {
         }
         val sessionManager = SessionManager(
             storageCleaner = failingCleaner,
+            bluetoothController = NoOpBluetoothController(),
             ioDispatcher = Dispatchers.Unconfined,
         )
 
@@ -61,20 +66,14 @@ class SessionFoundationTest {
         assertEquals(ConnectionStatus.IDLE, state.connectionStatus)
     }
 
-    @Test
-    fun sessionManagerOpensAndDismissesPhase1RolePreview() {
-        val cleanCleaner = object : TempStorageCleaner {
-            override fun cleanupSessionData(): CleanupResult = CleanupResult.Success
-        }
-        val sessionManager = SessionManager(
-            storageCleaner = cleanCleaner,
-            ioDispatcher = Dispatchers.Unconfined,
-        )
-
-        sessionManager.openPhase1RolePreview(SessionRole.HOST)
-        assertEquals(SessionRole.HOST, sessionManager.uiState.value.previewRoleDialog)
-
-        sessionManager.dismissPhase1RolePreview()
-        assertNull(sessionManager.uiState.value.previewRoleDialog)
+    private class NoOpBluetoothController : BluetoothController {
+        override val events: Flow<BluetoothTransportEvent> = MutableSharedFlow()
+        override fun checkAvailability(): BluetoothAvailability = BluetoothAvailability.READY
+        override fun getBondedDevices(): List<BluetoothDeviceItem> = emptyList()
+        override fun startHosting() = Unit
+        override fun startDiscovery() = Unit
+        override fun stopDiscovery() = Unit
+        override fun connectToDevice(device: BluetoothDeviceItem) = Unit
+        override fun closeSession() = Unit
     }
 }

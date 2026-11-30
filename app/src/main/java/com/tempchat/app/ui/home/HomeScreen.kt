@@ -1,5 +1,6 @@
 package com.tempchat.app.ui.home
 
+import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -48,7 +49,11 @@ fun HomeScreen(
     onCreateSessionClick: () -> Unit,
     onJoinSessionClick: () -> Unit,
     onRetryCleanupClick: () -> Unit,
-    onDismissRolePreview: () -> Unit,
+    onConfirmPermissionRationale: (SessionRole) -> Unit,
+    onDismissPermissionRationale: () -> Unit,
+    onEnableBluetoothClick: () -> Unit,
+    onOpenSettingsClick: () -> Unit,
+    onDismissNoticeClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -84,11 +89,13 @@ fun HomeScreen(
                 }
 
                 SessionEntryCard(
-                    connectionStatus = uiState.connectionStatus,
-                    cleanupStatus = uiState.cleanupStatus,
+                    uiState = uiState,
                     onCreateSessionClick = onCreateSessionClick,
                     onJoinSessionClick = onJoinSessionClick,
                     onRetryCleanupClick = onRetryCleanupClick,
+                    onEnableBluetoothClick = onEnableBluetoothClick,
+                    onOpenSettingsClick = onOpenSettingsClick,
+                    onDismissNoticeClick = onDismissNoticeClick,
                 )
 
                 StorageBoundaryNotice()
@@ -96,23 +103,28 @@ fun HomeScreen(
         }
     }
 
-    val previewRole = uiState.previewRoleDialog
-    if (previewRole != null && previewRole != SessionRole.NONE) {
-        Phase1RoleDialog(
-            role = previewRole,
-            onDismiss = onDismissRolePreview,
+    val pendingRole = uiState.pendingPermissionRole
+    if (pendingRole != null && pendingRole != SessionRole.NONE) {
+        PermissionRationaleDialog(
+            role = pendingRole,
+            onContinue = { onConfirmPermissionRationale(pendingRole) },
+            onDismiss = onDismissPermissionRationale,
         )
     }
 }
 
 @Composable
 private fun SessionEntryCard(
-    connectionStatus: ConnectionStatus,
-    cleanupStatus: CleanupStatus,
+    uiState: SessionUiState,
     onCreateSessionClick: () -> Unit,
     onJoinSessionClick: () -> Unit,
     onRetryCleanupClick: () -> Unit,
+    onEnableBluetoothClick: () -> Unit,
+    onOpenSettingsClick: () -> Unit,
+    onDismissNoticeClick: () -> Unit,
 ) {
+    val buttonsEnabled = !uiState.bluetoothUnsupported
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -124,39 +136,40 @@ private fun SessionEntryCard(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             SessionStatusRow(
-                connectionStatus = connectionStatus,
-                cleanupStatus = cleanupStatus,
+                connectionStatus = uiState.connectionStatus,
+                cleanupStatus = uiState.cleanupStatus,
             )
 
-            if (cleanupStatus == CleanupStatus.FAILED) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.errorContainer,
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.status_cleanup_failed),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                        TextButton(
-                            onClick = onRetryCleanupClick,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text(text = stringResource(R.string.action_retry_cleanup))
-                        }
-                    }
+            if (uiState.cleanupStatus == CleanupStatus.FAILED) {
+                ErrorNoticeBox(
+                    message = stringResource(R.string.status_cleanup_failed),
+                    actionLabel = stringResource(R.string.action_retry_cleanup),
+                    onActionClick = onRetryCleanupClick,
+                )
+            }
+
+            if (!uiState.statusMessage.isNullOrBlank()) {
+                val actionLabel = when {
+                    uiState.bluetoothDisabledPrompt -> stringResource(R.string.action_enable_bluetooth)
+                    uiState.permissionDeniedPermanently -> stringResource(R.string.action_open_settings)
+                    else -> stringResource(R.string.action_close)
                 }
+                val actionClick = when {
+                    uiState.bluetoothDisabledPrompt -> onEnableBluetoothClick
+                    uiState.permissionDeniedPermanently -> onOpenSettingsClick
+                    else -> onDismissNoticeClick
+                }
+                ErrorNoticeBox(
+                    message = uiState.statusMessage,
+                    actionLabel = actionLabel,
+                    onActionClick = actionClick,
+                )
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(
                     onClick = onCreateSessionClick,
+                    enabled = buttonsEnabled,
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -170,6 +183,7 @@ private fun SessionEntryCard(
 
                 OutlinedButton(
                     onClick = onJoinSessionClick,
+                    enabled = buttonsEnabled,
                     shape = MaterialTheme.shapes.medium,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     modifier = Modifier
@@ -179,9 +193,47 @@ private fun SessionEntryCard(
                     Text(
                         text = stringResource(R.string.action_join_session),
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = if (buttonsEnabled) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ErrorNoticeBox(
+    message: String,
+    actionLabel: String,
+    onActionClick: () -> Unit,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.errorContainer,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            TextButton(
+                onClick = onActionClick,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(
+                    text = actionLabel,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
             }
         }
     }
@@ -197,12 +249,12 @@ private fun SessionStatusRow(
         CleanupStatus.FAILED -> stringResource(R.string.status_cleanup_failed)
         CleanupStatus.IDLE, CleanupStatus.CLEAN -> when (connectionStatus) {
             ConnectionStatus.IDLE -> stringResource(R.string.status_idle)
-            ConnectionStatus.SEARCHING -> "Mencari perangkat"
-            ConnectionStatus.WAITING -> "Menunggu perangkat lain"
-            ConnectionStatus.CONNECTING -> "Menghubungkan"
-            ConnectionStatus.CONNECTED -> "Tersambung"
-            ConnectionStatus.DISCONNECTED -> "Terputus"
-            ConnectionStatus.ENDED -> "Sesi berakhir"
+            ConnectionStatus.SEARCHING -> stringResource(R.string.status_searching)
+            ConnectionStatus.WAITING -> stringResource(R.string.status_waiting)
+            ConnectionStatus.CONNECTING -> stringResource(R.string.status_connecting)
+            ConnectionStatus.CONNECTED -> stringResource(R.string.status_connected)
+            ConnectionStatus.DISCONNECTED -> stringResource(R.string.status_disconnected)
+            ConnectionStatus.ENDED -> stringResource(R.string.status_ended)
         }
     }
 
@@ -288,41 +340,50 @@ private fun StorageBoundaryNotice() {
 }
 
 @Composable
-private fun Phase1RoleDialog(
+private fun PermissionRationaleDialog(
     role: SessionRole,
+    onContinue: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val titleRes = when (role) {
-        SessionRole.HOST -> R.string.phase1_dialog_title_create
-        SessionRole.PARTICIPANT -> R.string.phase1_dialog_title_join
+    val bodyRes = when (role) {
+        SessionRole.HOST -> R.string.permission_rationale_host
+        SessionRole.PARTICIPANT -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            R.string.permission_rationale_participant_api31
+        } else {
+            R.string.permission_rationale_participant_legacy
+        }
+
         SessionRole.NONE -> return
-    }
-    val roleLabel = when (role) {
-        SessionRole.HOST -> stringResource(R.string.role_host)
-        SessionRole.PARTICIPANT -> stringResource(R.string.role_participant)
-        SessionRole.NONE -> ""
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = stringResource(titleRes),
+                text = stringResource(R.string.permission_rationale_title),
                 style = MaterialTheme.typography.titleMedium,
             )
         },
         text = {
             Text(
-                text = stringResource(R.string.phase1_dialog_body, roleLabel),
+                text = stringResource(bodyRes),
                 style = MaterialTheme.typography.bodyMedium,
             )
         },
-        confirmButton = {
+        dismissButton = {
             TextButton(
                 onClick = onDismiss,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
-                Text(text = stringResource(R.string.action_close))
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onContinue,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(text = stringResource(R.string.action_continue))
             }
         },
     )
@@ -337,21 +398,11 @@ private fun HomeScreenLightPreview() {
             onCreateSessionClick = {},
             onJoinSessionClick = {},
             onRetryCleanupClick = {},
-            onDismissRolePreview = {},
-        )
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun HomeScreenDarkPreview() {
-    TempChatTheme(darkTheme = true) {
-        HomeScreen(
-            uiState = SessionUiState(cleanupStatus = CleanupStatus.CLEAN),
-            onCreateSessionClick = {},
-            onJoinSessionClick = {},
-            onRetryCleanupClick = {},
-            onDismissRolePreview = {},
+            onConfirmPermissionRationale = {},
+            onDismissPermissionRationale = {},
+            onEnableBluetoothClick = {},
+            onOpenSettingsClick = {},
+            onDismissNoticeClick = {},
         )
     }
 }

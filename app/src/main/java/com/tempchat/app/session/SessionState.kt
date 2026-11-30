@@ -1,5 +1,7 @@
 package com.tempchat.app.session
 
+import com.tempchat.app.bluetooth.BluetoothDeviceItem
+
 /**
  * Connection lifecycle states required across the TempChat session flow (FR-01).
  */
@@ -31,5 +33,14 @@ data class SessionUiState(
     val activeRole: SessionRole = SessionRole.NONE,
     val cleanupStatus: CleanupStatus = CleanupStatus.IDLE,
     val failedCleanupCount: Int = 0,
-    val previewRoleDialog: SessionRole? = null,
+    val pendingPermissionRole: SessionRole? = null,
+    val permissionDeniedPermanently: Boolean = false,
+    val bluetoothUnsupported: Boolean = false,
+    val bluetoothDisabledPrompt: Boolean = false,
+    val bondedDevices: List<BluetoothDeviceItem> = emptyList(),
+    val discoveredDevices: List<BluetoothDeviceItem> = emptyList(),
+    val isScanning: Boolean = false,
+    val connectingPeerName: String? = null,
+    val connectedPeerName: String? = null,
+    val statusMessage: String? = null,
 )
