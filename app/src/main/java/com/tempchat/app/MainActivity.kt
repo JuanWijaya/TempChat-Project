@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,6 +34,7 @@ import com.tempchat.app.transfer.PreparedAttachmentResult
 import com.tempchat.app.ui.camera.CapturedPhotoPreview
 import com.tempchat.app.ui.camera.InAppCameraScreen
 import com.tempchat.app.ui.home.HomeScreen
+import com.tempchat.app.ui.home.LandingScreen
 import com.tempchat.app.ui.session.ConnectedSessionScreen
 import com.tempchat.app.ui.session.SessionSetupScreen
 import com.tempchat.app.ui.session.VoiceNotePreviewUi
@@ -59,6 +61,7 @@ class MainActivity : ComponentActivity() {
     private var showCameraRationaleDialog by mutableStateOf(false)
     private var mediaPermissionPermanentlyDenied by mutableStateOf(false)
     private var showCameraScreen by mutableStateOf(false)
+    private var showSessionHub by mutableStateOf(false)
 
     private data class PendingOutgoingFile(
         val metadata: AttachmentMetadata,
@@ -213,25 +216,42 @@ class MainActivity : ComponentActivity() {
                 }
 
                 when (uiState.connectionStatus) {
-                    ConnectionStatus.IDLE -> HomeScreen(
-                        uiState = uiState,
-                        onCreateSessionClick = { launchRoleStart(SessionRole.HOST) },
-                        onJoinSessionClick = { launchRoleStart(SessionRole.PARTICIPANT) },
-                        onRetryCleanupClick = { app.sessionManager.runStartupCleanup() },
-                        onDismissPreviousSessionNotice = {
-                            app.sessionManager.dismissPreviousSessionNotice()
-                        },
-                        onConfirmPermissionRationale = { role ->
-                            app.sessionManager.clearPendingPermissionPrompt()
-                            requestBluetoothPermissions(role)
-                        },
-                        onDismissPermissionRationale = {
-                            app.sessionManager.dismissPermissionRationale()
-                        },
-                        onEnableBluetoothClick = { requestEnableBluetooth() },
-                        onOpenSettingsClick = { openAppSettings() },
-                        onDismissNoticeClick = { app.sessionManager.dismissNotice() },
-                    )
+                    ConnectionStatus.IDLE -> {
+                        if (!showSessionHub) {
+                            LandingScreen(
+                                uiState = uiState,
+                                onStartChatClick = {
+                                    app.sessionManager.dismissPreviousSessionNotice()
+                                    showSessionHub = true
+                                },
+                                onRetryCleanupClick = { app.sessionManager.runStartupCleanup() },
+                                onDismissPreviousSessionNotice = {
+                                    app.sessionManager.dismissPreviousSessionNotice()
+                                },
+                            )
+                        } else {
+                            BackHandler(enabled = true) {
+                                showSessionHub = false
+                            }
+                            HomeScreen(
+                                uiState = uiState,
+                                onBackToLandingClick = { showSessionHub = false },
+                                onCreateSessionClick = { launchRoleStart(SessionRole.HOST) },
+                                onJoinSessionClick = { launchRoleStart(SessionRole.PARTICIPANT) },
+                                onRetryCleanupClick = { app.sessionManager.runStartupCleanup() },
+                                onConfirmPermissionRationale = { role ->
+                                    app.sessionManager.clearPendingPermissionPrompt()
+                                    requestBluetoothPermissions(role)
+                                },
+                                onDismissPermissionRationale = {
+                                    app.sessionManager.dismissPermissionRationale()
+                                },
+                                onEnableBluetoothClick = { requestEnableBluetooth() },
+                                onOpenSettingsClick = { openAppSettings() },
+                                onDismissNoticeClick = { app.sessionManager.dismissNotice() },
+                            )
+                        }
+                    }
 
                     ConnectionStatus.WAITING,
                     ConnectionStatus.SEARCHING,
@@ -317,6 +337,7 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onBackHomeClick = {
                                     cleanupLocalMediaUiState()
+                                    showSessionHub = false
                                     app.sessionManager.returnToHome()
                                 },
                             )

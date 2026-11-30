@@ -7,22 +7,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -41,15 +40,20 @@ import com.tempchat.app.session.CleanupStatus
 import com.tempchat.app.session.ConnectionStatus
 import com.tempchat.app.session.SessionRole
 import com.tempchat.app.session.SessionUiState
+import com.tempchat.app.ui.components.BluetoothGlyph
+import com.tempchat.app.ui.components.ForwardArrowGlyph
+import com.tempchat.app.ui.components.TempChatBackdrop
+import com.tempchat.app.ui.components.TopNavigationHeader
 import com.tempchat.app.ui.theme.TempChatTheme
+import com.tempchat.app.ui.theme.TempChatThemeTokens
 
 @Composable
 fun HomeScreen(
     uiState: SessionUiState,
+    onBackToLandingClick: () -> Unit,
     onCreateSessionClick: () -> Unit,
     onJoinSessionClick: () -> Unit,
     onRetryCleanupClick: () -> Unit,
-    onDismissPreviousSessionNotice: () -> Unit,
     onConfirmPermissionRationale: (SessionRole) -> Unit,
     onDismissPermissionRationale: () -> Unit,
     onEnableBluetoothClick: () -> Unit,
@@ -57,80 +61,93 @@ fun HomeScreen(
     onDismissNoticeClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Column(
+    val buttonsEnabled = !uiState.bluetoothUnsupported
+
+    TempChatBackdrop(modifier = modifier) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
+        ) { innerPadding ->
+            Box(
                 modifier = Modifier
-                    .widthIn(max = 540.dp)
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
+                    .padding(innerPadding),
+                contentAlignment = Alignment.TopCenter,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.semantics { heading() },
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 560.dp)
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    TopNavigationHeader(
+                        title = stringResource(R.string.session_hub_title),
+                        onBackClick = onBackToLandingClick,
                     )
-                    Text(
-                        text = stringResource(R.string.home_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
 
-                if (uiState.previousSessionEndedNotice) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.previous_session_ended_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                            Text(
-                                text = stringResource(R.string.previous_session_ended_body),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                            TextButton(
-                                onClick = onDismissPreviousSessionNotice,
-                                modifier = Modifier.heightIn(min = 44.dp),
-                            ) {
-                                Text(text = stringResource(R.string.action_close))
-                            }
-                        }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = stringResource(R.string.session_hub_headline),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                        Text(
+                            text = stringResource(R.string.session_hub_subtitle),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
+
+                    SessionStatusPill(
+                        connectionStatus = uiState.connectionStatus,
+                        cleanupStatus = uiState.cleanupStatus,
+                    )
+
+                    if (uiState.cleanupStatus == CleanupStatus.FAILED) {
+                        ErrorNoticeBox(
+                            message = stringResource(R.string.status_cleanup_failed),
+                            actionLabel = stringResource(R.string.action_retry_cleanup),
+                            onActionClick = onRetryCleanupClick,
+                        )
+                    }
+
+                    if (!uiState.statusMessage.isNullOrBlank()) {
+                        val actionLabel = when {
+                            uiState.bluetoothDisabledPrompt -> stringResource(R.string.action_enable_bluetooth)
+                            uiState.permissionDeniedPermanently -> stringResource(R.string.action_open_settings)
+                            else -> stringResource(R.string.action_close)
+                        }
+                        val actionClick = when {
+                            uiState.bluetoothDisabledPrompt -> onEnableBluetoothClick
+                            uiState.permissionDeniedPermanently -> onOpenSettingsClick
+                            else -> onDismissNoticeClick
+                        }
+                        ErrorNoticeBox(
+                            message = uiState.statusMessage,
+                            actionLabel = actionLabel,
+                            onActionClick = actionClick,
+                        )
+                    }
+
+                    RoleActionCard(
+                        title = stringResource(R.string.action_create_session),
+                        description = stringResource(R.string.role_host_description),
+                        emphasized = true,
+                        enabled = buttonsEnabled,
+                        onClick = onCreateSessionClick,
+                    )
+
+                    RoleActionCard(
+                        title = stringResource(R.string.action_join_session),
+                        description = stringResource(R.string.role_participant_description),
+                        emphasized = false,
+                        enabled = buttonsEnabled,
+                        onClick = onJoinSessionClick,
+                    )
                 }
-
-                SessionEntryCard(
-                    uiState = uiState,
-                    onCreateSessionClick = onCreateSessionClick,
-                    onJoinSessionClick = onJoinSessionClick,
-                    onRetryCleanupClick = onRetryCleanupClick,
-                    onEnableBluetoothClick = onEnableBluetoothClick,
-                    onOpenSettingsClick = onOpenSettingsClick,
-                    onDismissNoticeClick = onDismissNoticeClick,
-                )
-
-                StorageBoundaryNotice()
             }
         }
     }
@@ -146,133 +163,87 @@ fun HomeScreen(
 }
 
 @Composable
-private fun SessionEntryCard(
-    uiState: SessionUiState,
-    onCreateSessionClick: () -> Unit,
-    onJoinSessionClick: () -> Unit,
-    onRetryCleanupClick: () -> Unit,
-    onEnableBluetoothClick: () -> Unit,
-    onOpenSettingsClick: () -> Unit,
-    onDismissNoticeClick: () -> Unit,
+private fun RoleActionCard(
+    title: String,
+    description: String,
+    emphasized: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
 ) {
-    val buttonsEnabled = !uiState.bluetoothUnsupported
-
+    val extended = TempChatThemeTokens.extended
     Surface(
+        onClick = onClick,
+        enabled = enabled,
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        border = if (emphasized) {
+            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+        } else {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+        },
+        shadowElevation = if (emphasized) 3.dp else 1.dp,
     ) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            SessionStatusRow(
-                connectionStatus = uiState.connectionStatus,
-                cleanupStatus = uiState.cleanupStatus,
-            )
-
-            if (uiState.cleanupStatus == CleanupStatus.FAILED) {
-                ErrorNoticeBox(
-                    message = stringResource(R.string.status_cleanup_failed),
-                    actionLabel = stringResource(R.string.action_retry_cleanup),
-                    onActionClick = onRetryCleanupClick,
-                )
-            }
-
-            if (!uiState.statusMessage.isNullOrBlank()) {
-                val actionLabel = when {
-                    uiState.bluetoothDisabledPrompt -> stringResource(R.string.action_enable_bluetooth)
-                    uiState.permissionDeniedPermanently -> stringResource(R.string.action_open_settings)
-                    else -> stringResource(R.string.action_close)
-                }
-                val actionClick = when {
-                    uiState.bluetoothDisabledPrompt -> onEnableBluetoothClick
-                    uiState.permissionDeniedPermanently -> onOpenSettingsClick
-                    else -> onDismissNoticeClick
-                }
-                ErrorNoticeBox(
-                    message = uiState.statusMessage,
-                    actionLabel = actionLabel,
-                    onActionClick = actionClick,
-                )
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(
-                    onClick = onCreateSessionClick,
-                    enabled = buttonsEnabled,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_create_session),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-
-                OutlinedButton(
-                    onClick = onJoinSessionClick,
-                    enabled = buttonsEnabled,
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_join_session),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (buttonsEnabled) {
-                            MaterialTheme.colorScheme.onSurface
+            Surface(
+                shape = CircleShape,
+                color = if (emphasized) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    extended.softIconSurface
+                },
+                modifier = Modifier.size(48.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    BluetoothGlyph(
+                        color = if (emphasized) {
+                            MaterialTheme.colorScheme.onPrimary
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                            MaterialTheme.colorScheme.primary
                         },
                     )
                 }
             }
-        }
-    }
-}
 
-@Composable
-private fun ErrorNoticeBox(
-    message: String,
-    actionLabel: String,
-    onActionClick: () -> Unit,
-) {
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.errorContainer,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer,
-            )
-            TextButton(
-                onClick = onActionClick,
-                modifier = Modifier.heightIn(min = 48.dp),
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    text = actionLabel,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (enabled) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+
+            ForwardArrowGlyph(
+                color = if (enabled) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
         }
     }
 }
 
 @Composable
-private fun SessionStatusRow(
+private fun SessionStatusPill(
     connectionStatus: ConnectionStatus,
     cleanupStatus: CleanupStatus,
 ) {
@@ -293,80 +264,75 @@ private fun SessionStatusRow(
     val dotColor = when {
         cleanupStatus == CleanupStatus.FAILED -> MaterialTheme.colorScheme.error
         connectionStatus == ConnectionStatus.CONNECTED -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = stringResource(R.string.status_label),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Surface(
-            shape = MaterialTheme.shapes.small,
-            color = MaterialTheme.colorScheme.surfaceVariant,
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (cleanupStatus == CleanupStatus.CLEANING) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(14.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(dotColor),
-                    )
-                }
-                Text(
-                    text = statusText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+            if (cleanupStatus == CleanupStatus.CLEANING) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(dotColor),
                 )
             }
-        }
-
-        if (cleanupStatus == CleanupStatus.CLEAN) {
-            Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = stringResource(R.string.status_cleanup_ok),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = statusText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
             )
         }
     }
 }
 
 @Composable
-private fun StorageBoundaryNotice() {
+private fun ErrorNoticeBox(
+    message: String,
+    actionLabel: String,
+    onActionClick: () -> Unit,
+) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = MaterialTheme.colorScheme.errorContainer,
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                text = stringResource(R.string.boundary_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = stringResource(R.string.boundary_body),
+                text = message,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onErrorContainer,
             )
+            TextButton(
+                onClick = onActionClick,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(
+                    text = actionLabel,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
         }
     }
 }
@@ -427,10 +393,10 @@ private fun HomeScreenLightPreview() {
     TempChatTheme(darkTheme = false) {
         HomeScreen(
             uiState = SessionUiState(cleanupStatus = CleanupStatus.CLEAN),
+            onBackToLandingClick = {},
             onCreateSessionClick = {},
             onJoinSessionClick = {},
             onRetryCleanupClick = {},
-            onDismissPreviousSessionNotice = {},
             onConfirmPermissionRationale = {},
             onDismissPermissionRationale = {},
             onEnableBluetoothClick = {},

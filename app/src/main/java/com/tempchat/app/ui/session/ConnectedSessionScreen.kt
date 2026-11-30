@@ -31,11 +31,12 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -73,6 +74,17 @@ import com.tempchat.app.session.MessageSender
 import com.tempchat.app.session.SessionUiState
 import com.tempchat.app.session.TextMessageItem
 import com.tempchat.app.transfer.AttachmentFileHelper
+import com.tempchat.app.ui.components.CameraGlyph
+import com.tempchat.app.ui.components.CircleIconButton
+import com.tempchat.app.ui.components.FileGlyph
+import com.tempchat.app.ui.components.MicGlyph
+import com.tempchat.app.ui.components.PauseGlyph
+import com.tempchat.app.ui.components.PlayGlyph
+import com.tempchat.app.ui.components.PlusGlyph
+import com.tempchat.app.ui.components.SendGlyph
+import com.tempchat.app.ui.components.TempChatBackdrop
+import com.tempchat.app.ui.components.VoiceWaveformBars
+import com.tempchat.app.ui.theme.TempChatThemeTokens
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -126,6 +138,7 @@ fun ConnectedSessionScreen(
     modifier: Modifier = Modifier,
 ) {
     var showEndConfirmDialog by rememberSaveable { mutableStateOf(false) }
+    var showAttachmentMenu by rememberSaveable { mutableStateOf(false) }
     var draftMessage by rememberSaveable { mutableStateOf("") }
     var activePhotoViewer by rememberSaveable { mutableStateOf<String?>(null) }
     var activePhotoViewerTitle by rememberSaveable { mutableStateOf("") }
@@ -140,212 +153,234 @@ fun ConnectedSessionScreen(
     LaunchedEffect(uiState.connectionStatus) {
         if (uiState.connectionStatus != ConnectionStatus.CONNECTED) {
             activePhotoViewer = null
+            showAttachmentMenu = false
         }
     }
 
-    Scaffold(
-        modifier = modifier
-            .fillMaxSize()
-            .imePadding(),
-        containerColor = MaterialTheme.colorScheme.background,
-    ) { innerPadding ->
-        Box(
+    TempChatBackdrop(modifier = modifier) {
+        Scaffold(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Column(
+                .imePadding(),
+            containerColor = Color.Transparent,
+        ) { innerPadding ->
+            Box(
                 modifier = Modifier
-                    .widthIn(max = 600.dp)
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(innerPadding),
+                contentAlignment = Alignment.TopCenter,
             ) {
-                SessionHeaderBar(
-                    uiState = uiState,
-                    onEndSessionClick = { showEndConfirmDialog = true },
-                )
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 600.dp)
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    SessionHeaderBar(
+                        uiState = uiState,
+                        onEndSessionClick = { showEndConfirmDialog = true },
+                    )
 
-                when (uiState.connectionStatus) {
-                    ConnectionStatus.CONNECTED -> {
-                        val peerDisplayName = uiState.connectedPeerName
-                            .orEmpty()
-                            .ifBlank { "Perangkat Bluetooth" }
+                    when (uiState.connectionStatus) {
+                        ConnectionStatus.CONNECTED -> {
+                            val peerDisplayName = uiState.connectedPeerName
+                                .orEmpty()
+                                .ifBlank { "Perangkat Bluetooth" }
 
-                        val errorBannerText = uiState.statusMessage ?: playbackState.errorMessage
-                        if (!errorBannerText.isNullOrBlank()) {
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = MaterialTheme.shapes.small,
-                                color = MaterialTheme.colorScheme.errorContainer,
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                            val errorBannerText = uiState.statusMessage ?: playbackState.errorMessage
+                            if (!errorBannerText.isNullOrBlank()) {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = MaterialTheme.colorScheme.errorContainer,
                                 ) {
-                                    Text(
-                                        text = errorBannerText,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onErrorContainer,
-                                    )
-                                    if (mediaPermissionPermanentlyDenied) {
-                                        TextButton(
-                                            onClick = onOpenSettingsClick,
-                                            modifier = Modifier.heightIn(min = 44.dp),
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Text(
+                                            text = errorBannerText,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                        )
+                                        if (mediaPermissionPermanentlyDenied) {
+                                            TextButton(
+                                                onClick = onOpenSettingsClick,
+                                                modifier = Modifier.heightIn(min = 44.dp),
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.action_open_settings),
+                                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (uiState.timelineItems.isEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth(),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = MaterialTheme.shapes.large,
+                                        color = MaterialTheme.colorScheme.surface,
+                                        shadowElevation = 2.dp,
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(22.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
                                             Text(
-                                                text = stringResource(R.string.action_open_settings),
-                                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                                text = stringResource(
+                                                    R.string.chat_empty_title,
+                                                    peerDisplayName,
+                                                ),
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.chat_empty_body),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth(),
+                                    contentPadding = PaddingValues(vertical = 4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    items(
+                                        items = uiState.timelineItems,
+                                        key = { it.id },
+                                    ) { item ->
+                                        when (item) {
+                                            is TextMessageItem -> ChatMessageBubble(
+                                                message = item,
+                                                peerName = peerDisplayName,
+                                            )
+
+                                            is AttachmentMessageItem -> AttachmentCardBubble(
+                                                item = item,
+                                                peerName = peerDisplayName,
+                                                canAcceptNewTransfer = !uiState.hasActiveIncomingTransfer,
+                                                playbackState = playbackState,
+                                                onToggleVoicePlay = { path ->
+                                                    onToggleVoicePlayClick(
+                                                        item.id,
+                                                        path,
+                                                        item.metadata.durationMillis ?: 0L,
+                                                    )
+                                                },
+                                                onOpenPhoto = { path ->
+                                                    activePhotoViewer = path
+                                                    activePhotoViewerTitle = item.metadata.fileName
+                                                },
+                                                onAccept = { onAcceptAttachment(item.id) },
+                                                onReject = { onRejectAttachment(item.id) },
+                                                onCancel = { onCancelTransfer(item.id) },
+                                                onSaveToDevice = { onSaveAttachmentToDevice(item) },
                                             )
                                         }
                                     }
                                 }
                             }
-                        }
 
-                        if (uiState.timelineItems.isEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth(),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = MaterialTheme.shapes.large,
-                                    color = MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(20.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Text(
-                                            text = stringResource(
-                                                R.string.chat_empty_title,
-                                                peerDisplayName,
-                                            ),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.chat_empty_body),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-                        } else {
-                            LazyColumn(
-                                state = listState,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth(),
-                                contentPadding = PaddingValues(vertical = 4.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                items(
-                                    items = uiState.timelineItems,
-                                    key = { it.id },
-                                ) { item ->
-                                    when (item) {
-                                        is TextMessageItem -> ChatMessageBubble(
-                                            message = item,
-                                            peerName = peerDisplayName,
-                                        )
-
-                                        is AttachmentMessageItem -> AttachmentCardBubble(
-                                            item = item,
-                                            peerName = peerDisplayName,
-                                            canAcceptNewTransfer = !uiState.hasActiveIncomingTransfer,
-                                            playbackState = playbackState,
-                                            onToggleVoicePlay = { path ->
-                                                onToggleVoicePlayClick(
-                                                    item.id,
-                                                    path,
-                                                    item.metadata.durationMillis ?: 0L,
-                                                )
-                                            },
-                                            onOpenPhoto = { path ->
-                                                activePhotoViewer = path
-                                                activePhotoViewerTitle = item.metadata.fileName
-                                            },
-                                            onAccept = { onAcceptAttachment(item.id) },
-                                            onReject = { onRejectAttachment(item.id) },
-                                            onCancel = { onCancelTransfer(item.id) },
-                                            onSaveToDevice = { onSaveAttachmentToDevice(item) },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        if (isRecordingVoiceNote) {
-                            VoiceRecordingBar(
-                                elapsedMillis = recordingElapsedMillis,
-                                onCancelRecording = onCancelVoiceRecordClick,
-                                onStopRecording = onStopVoiceRecordClick,
-                            )
-                        } else {
-                            ChatComposerBar(
-                                draftText = draftMessage,
-                                mediaAttachEnabled = !uiState.isStagingAttachment && pendingVoiceNotePreview == null,
-                                onDraftChange = { draftMessage = it },
-                                onPickFileClick = onPickFileClick,
-                                onRecordVoiceNoteClick = onStartVoiceRecordClick,
-                                onOpenCameraClick = onOpenCameraClick,
-                                onSend = {
-                                    val trimmed = draftMessage.trim()
-                                    if (trimmed.isNotEmpty()) {
-                                        onSendTextClick(trimmed)
-                                        draftMessage = ""
-                                    }
-                                },
-                            )
-                        }
-                    }
-
-                    ConnectionStatus.DISCONNECTED, ConnectionStatus.ENDED -> {
-                        val noticeText = when {
-                            !uiState.statusMessage.isNullOrBlank() -> uiState.statusMessage
-                            uiState.connectionStatus == ConnectionStatus.DISCONNECTED ->
-                                stringResource(R.string.disconnected_notice)
-                            else -> stringResource(R.string.ended_notice)
-                        }
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.large,
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(20.dp),
-                                verticalArrangement = Arrangement.spacedBy(16.dp),
-                            ) {
-                                Text(
-                                    text = noticeText,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                            if (showAttachmentMenu && !isRecordingVoiceNote) {
+                                AttachmentPickerSheetRow(
+                                    enabled = !uiState.isStagingAttachment && pendingVoiceNotePreview == null,
+                                    onPickFileClick = {
+                                        showAttachmentMenu = false
+                                        onPickFileClick()
+                                    },
+                                    onOpenCameraClick = {
+                                        showAttachmentMenu = false
+                                        onOpenCameraClick()
+                                    },
+                                    onDismiss = { showAttachmentMenu = false },
                                 )
-                                Button(
-                                    onClick = onBackHomeClick,
-                                    shape = MaterialTheme.shapes.medium,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 52.dp),
+                            }
+
+                            if (isRecordingVoiceNote) {
+                                VoiceRecordingBar(
+                                    elapsedMillis = recordingElapsedMillis,
+                                    onCancelRecording = onCancelVoiceRecordClick,
+                                    onStopRecording = onStopVoiceRecordClick,
+                                )
+                            } else {
+                                FloatingPillComposerBar(
+                                    draftText = draftMessage,
+                                    mediaAttachEnabled = !uiState.isStagingAttachment && pendingVoiceNotePreview == null,
+                                    attachmentMenuOpen = showAttachmentMenu,
+                                    onDraftChange = { draftMessage = it },
+                                    onToggleAttachmentMenu = { showAttachmentMenu = !showAttachmentMenu },
+                                    onRecordVoiceNoteClick = {
+                                        showAttachmentMenu = false
+                                        onStartVoiceRecordClick()
+                                    },
+                                    onSend = {
+                                        val trimmed = draftMessage.trim()
+                                        if (trimmed.isNotEmpty()) {
+                                            showAttachmentMenu = false
+                                            onSendTextClick(trimmed)
+                                            draftMessage = ""
+                                        }
+                                    },
+                                )
+                            }
+                        }
+
+                        ConnectionStatus.DISCONNECTED, ConnectionStatus.ENDED -> {
+                            val noticeText = when {
+                                !uiState.statusMessage.isNullOrBlank() -> uiState.statusMessage
+                                uiState.connectionStatus == ConnectionStatus.DISCONNECTED ->
+                                    stringResource(R.string.disconnected_notice)
+                                else -> stringResource(R.string.ended_notice)
+                            }
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = MaterialTheme.shapes.large,
+                                color = MaterialTheme.colorScheme.surface,
+                                shadowElevation = 3.dp,
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(22.dp),
+                                    verticalArrangement = Arrangement.spacedBy(16.dp),
                                 ) {
                                     Text(
-                                        text = stringResource(R.string.action_back_home),
-                                        style = MaterialTheme.typography.labelLarge,
+                                        text = noticeText,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                     )
+                                    Button(
+                                        onClick = onBackHomeClick,
+                                        shape = RoundedCornerShape(28.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 52.dp),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.action_back_home),
+                                            style = MaterialTheme.typography.labelLarge,
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    else -> Unit
+                        else -> Unit
+                    }
                 }
             }
         }
@@ -462,9 +497,9 @@ private fun SessionHeaderBar(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+        shadowElevation = 2.dp,
     ) {
         Row(
             modifier = Modifier
@@ -476,26 +511,30 @@ private fun SessionHeaderBar(
             Row(
                 modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(8.dp)
+                        .size(9.dp)
                         .clip(CircleShape)
                         .background(dotColor),
                 )
                 Column(modifier = Modifier.weight(1f)) {
+                    val peer = uiState.connectedPeerName
                     Text(
-                        text = statusText,
+                        text = if (uiState.connectionStatus == ConnectionStatus.CONNECTED && !peer.isNullOrBlank()) {
+                            peer
+                        } else {
+                            statusText
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    val peer = uiState.connectedPeerName
-                    if (uiState.connectionStatus == ConnectionStatus.CONNECTED && !peer.isNullOrBlank()) {
+                    if (uiState.connectionStatus == ConnectionStatus.CONNECTED) {
                         Text(
-                            text = peer,
+                            text = statusText,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -508,8 +547,8 @@ private fun SessionHeaderBar(
             if (uiState.connectionStatus == ConnectionStatus.CONNECTED) {
                 OutlinedButton(
                     onClick = onEndSessionClick,
-                    shape = MaterialTheme.shapes.small,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                    shape = RoundedCornerShape(20.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.7f)),
                     modifier = Modifier.heightIn(min = 44.dp),
                 ) {
                     Text(
@@ -530,9 +569,9 @@ private fun ChatMessageBubble(
 ) {
     val isLocal = message.sender == MessageSender.LOCAL
     val bubbleShape = if (isLocal) {
-        RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 14.dp, bottomEnd = 4.dp)
+        RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp)
     } else {
-        RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 4.dp, bottomEnd = 14.dp)
+        RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 20.dp)
     }
     val containerColor = if (isLocal) {
         MaterialTheme.colorScheme.primaryContainer
@@ -544,7 +583,6 @@ private fun ChatMessageBubble(
     } else {
         MaterialTheme.colorScheme.onSurface
     }
-    val borderStroke = if (isLocal) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
 
     val senderLabel = if (isLocal) {
         stringResource(R.string.chat_sender_local)
@@ -566,10 +604,10 @@ private fun ChatMessageBubble(
             modifier = Modifier.widthIn(max = 300.dp),
             shape = bubbleShape,
             color = containerColor,
-            border = borderStroke,
+            shadowElevation = if (isLocal) 0.dp else 2.dp,
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
@@ -622,8 +660,26 @@ private fun AttachmentCardBubble(
     }
     val sizeText = AttachmentFileHelper.formatByteSize(item.metadata.sizeBytes)
     val durationLabel = item.metadata.durationMillis?.let {
-        " · Durasi ${VoiceNoteRecorder.formatDuration(it)}"
+        " · ${VoiceNoteRecorder.formatDuration(it)}"
     }.orEmpty()
+
+    // Completed voice notes use the signature dark obsidian waveform card from the reference.
+    val completedTempPath = item.localTempFilePath
+    if (item.metadata.kind == AttachmentKind.VOICE_NOTE &&
+        item.transferStatus == AttachmentTransferStatus.COMPLETED &&
+        !completedTempPath.isNullOrBlank()
+    ) {
+        CompletedVoiceNoteCard(
+            item = item,
+            tempPath = completedTempPath,
+            senderLabel = senderLabel,
+            isLocal = isLocal,
+            playbackState = playbackState,
+            onTogglePlay = { onToggleVoicePlay(completedTempPath) },
+            onSaveToDevice = onSaveToDevice,
+        )
+        return
+    }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -637,10 +693,10 @@ private fun AttachmentCardBubble(
             } else {
                 MaterialTheme.colorScheme.surface
             },
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            shadowElevation = if (isLocal) 0.dp else 2.dp,
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
@@ -679,7 +735,7 @@ private fun AttachmentCardBubble(
                         )
                         OutlinedButton(
                             onClick = onCancel,
-                            shape = MaterialTheme.shapes.small,
+                            shape = RoundedCornerShape(20.dp),
                             modifier = Modifier.heightIn(min = 44.dp),
                         ) {
                             Text(text = stringResource(R.string.action_cancel_transfer))
@@ -692,12 +748,10 @@ private fun AttachmentCardBubble(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
                                 onClick = onReject,
-                                shape = MaterialTheme.shapes.small,
+                                shape = RoundedCornerShape(20.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp),
@@ -707,7 +761,7 @@ private fun AttachmentCardBubble(
                             Button(
                                 onClick = onAccept,
                                 enabled = canAcceptNewTransfer,
-                                shape = MaterialTheme.shapes.small,
+                                shape = RoundedCornerShape(20.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp),
@@ -733,7 +787,7 @@ private fun AttachmentCardBubble(
                         )
                         OutlinedButton(
                             onClick = onCancel,
-                            shape = MaterialTheme.shapes.small,
+                            shape = RoundedCornerShape(20.dp),
                             modifier = Modifier.heightIn(min = 44.dp),
                         ) {
                             Text(text = stringResource(R.string.action_cancel_transfer))
@@ -741,19 +795,11 @@ private fun AttachmentCardBubble(
                     }
 
                     AttachmentTransferStatus.COMPLETED -> {
-                        val tempPath = item.localTempFilePath
-                        if (item.metadata.kind == AttachmentKind.VOICE_NOTE && !tempPath.isNullOrBlank()) {
-                            VoicePlaybackInlineControl(
-                                itemId = item.id,
-                                fallbackDurationMillis = item.metadata.durationMillis ?: 0L,
-                                playbackState = playbackState,
-                                onTogglePlay = { onToggleVoicePlay(tempPath) },
-                            )
-                        } else if (item.metadata.kind == AttachmentKind.PHOTO && !tempPath.isNullOrBlank()) {
+                        if (item.metadata.kind == AttachmentKind.PHOTO && !completedTempPath.isNullOrBlank()) {
                             PhotoInlineThumbnail(
-                                filePath = tempPath,
+                                filePath = completedTempPath,
                                 fileName = item.metadata.fileName,
-                                onClick = { onOpenPhoto(tempPath) },
+                                onClick = { onOpenPhoto(completedTempPath) },
                             )
                         }
                         Text(
@@ -762,7 +808,7 @@ private fun AttachmentCardBubble(
                             color = MaterialTheme.colorScheme.primary,
                         )
 
-                        if (!isLocal && !tempPath.isNullOrBlank()) {
+                        if (!isLocal && !completedTempPath.isNullOrBlank()) {
                             ExportAttachmentSection(
                                 exportStatus = item.exportStatus,
                                 exportError = item.exportError,
@@ -801,6 +847,108 @@ private fun AttachmentCardBubble(
 }
 
 @Composable
+private fun CompletedVoiceNoteCard(
+    item: AttachmentMessageItem,
+    tempPath: String,
+    senderLabel: String,
+    isLocal: Boolean,
+    playbackState: VoicePlaybackState,
+    onTogglePlay: () -> Unit,
+    onSaveToDevice: () -> Unit,
+) {
+    val extended = TempChatThemeTokens.extended
+    val isThisActive = playbackState.activeItemId == item.id
+    val isThisPlaying = isThisActive && playbackState.isPlaying
+    val total = if (isThisActive && playbackState.durationMillis > 0L) {
+        playbackState.durationMillis
+    } else {
+        item.metadata.durationMillis ?: 0L
+    }
+    val position = if (isThisActive) playbackState.positionMillis else 0L
+    val progress = if (total > 0L) (position.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+    val playDescription = stringResource(if (isThisPlaying) R.string.action_pause else R.string.action_play)
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (isLocal) Arrangement.End else Arrangement.Start,
+    ) {
+        Column(
+            modifier = Modifier.widthIn(max = 310.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = extended.obsidianSurface,
+                shadowElevation = 3.dp,
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        VoiceWaveformBars(
+                            progress = progress,
+                            activeColor = extended.onObsidianSurface,
+                            inactiveColor = extended.obsidianMuted,
+                            modifier = Modifier.weight(1f),
+                        )
+
+                        Text(
+                            text = VoiceNoteRecorder.formatDuration(if (isThisActive) position else total),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = extended.onObsidianSurface,
+                        )
+
+                        Surface(
+                            onClick = onTogglePlay,
+                            shape = CircleShape,
+                            color = extended.onObsidianSurface,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .semantics { contentDescription = playDescription },
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                if (isThisPlaying) {
+                                    PauseGlyph(color = extended.obsidianSurface)
+                                } else {
+                                    PlayGlyph(color = extended.obsidianSurface)
+                                }
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = "$senderLabel · ${formatMessageTime(item.timestampMillis)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extended.obsidianMuted,
+                    )
+                }
+            }
+
+            if (!isLocal && tempPath.isNotBlank()) {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surface,
+                    shadowElevation = 1.dp,
+                ) {
+                    Box(modifier = Modifier.padding(10.dp)) {
+                        ExportAttachmentSection(
+                            exportStatus = item.exportStatus,
+                            exportError = item.exportError,
+                            onSaveToDevice = onSaveToDevice,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ExportAttachmentSection(
     exportStatus: ExportStatus,
     exportError: String?,
@@ -810,7 +958,7 @@ private fun ExportAttachmentSection(
         ExportStatus.NOT_SAVED -> {
             OutlinedButton(
                 onClick = onSaveToDevice,
-                shape = MaterialTheme.shapes.small,
+                shape = RoundedCornerShape(20.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 44.dp),
@@ -853,7 +1001,7 @@ private fun ExportAttachmentSection(
                 )
                 OutlinedButton(
                     onClick = onSaveToDevice,
-                    shape = MaterialTheme.shapes.small,
+                    shape = RoundedCornerShape(20.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 44.dp),
@@ -886,7 +1034,7 @@ private fun PhotoInlineThumbnail(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 120.dp, max = 210.dp)
-                    .clip(MaterialTheme.shapes.medium)
+                    .clip(RoundedCornerShape(16.dp))
                     .clickable(role = Role.Button, onClick = onClick),
             )
             Text(
@@ -993,14 +1141,14 @@ private fun VoicePlaybackInlineControl(
     val position = if (isThisActive) playbackState.positionMillis else 0L
     val progress = if (total > 0L) (position.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Button(
                 onClick = onTogglePlay,
-                shape = MaterialTheme.shapes.small,
+                shape = RoundedCornerShape(20.dp),
                 modifier = Modifier.heightIn(min = 44.dp),
             ) {
                 Text(
@@ -1017,9 +1165,10 @@ private fun VoicePlaybackInlineControl(
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
-        LinearProgressIndicator(
-            progress = { progress },
-            modifier = Modifier.fillMaxWidth(),
+        VoiceWaveformBars(
+            progress = progress,
+            activeColor = MaterialTheme.colorScheme.primary,
+            inactiveColor = MaterialTheme.colorScheme.outline,
         )
     }
 }
@@ -1032,14 +1181,15 @@ private fun VoiceRecordingBar(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+        shadowElevation = 3.dp,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
@@ -1068,7 +1218,7 @@ private fun VoiceRecordingBar(
             ) {
                 OutlinedButton(
                     onClick = onCancelRecording,
-                    shape = MaterialTheme.shapes.small,
+                    shape = RoundedCornerShape(22.dp),
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp),
@@ -1077,7 +1227,7 @@ private fun VoiceRecordingBar(
                 }
                 Button(
                     onClick = onStopRecording,
-                    shape = MaterialTheme.shapes.small,
+                    shape = RoundedCornerShape(22.dp),
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp),
@@ -1090,32 +1240,127 @@ private fun VoiceRecordingBar(
 }
 
 @Composable
-private fun ChatComposerBar(
-    draftText: String,
-    mediaAttachEnabled: Boolean,
-    onDraftChange: (String) -> Unit,
+private fun AttachmentPickerSheetRow(
+    enabled: Boolean,
     onPickFileClick: () -> Unit,
-    onRecordVoiceNoteClick: () -> Unit,
     onOpenCameraClick: () -> Unit,
-    onSend: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
-    val canSend = draftText.isNotBlank()
-    val attachFileDescription = stringResource(R.string.action_attach_file)
-    val recordVnDescription = stringResource(R.string.action_record_vn)
-    val openCameraDescription = stringResource(R.string.action_open_camera)
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    val extended = TempChatThemeTokens.extended
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 4.dp,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Bottom,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            OutlinedTextField(
+            Surface(
+                onClick = onPickFileClick,
+                enabled = enabled,
+                shape = RoundedCornerShape(16.dp),
+                color = extended.softIconSurface,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 52.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FileGlyph(color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        text = stringResource(R.string.action_attach_file),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+
+            Surface(
+                onClick = onOpenCameraClick,
+                enabled = enabled,
+                shape = RoundedCornerShape(16.dp),
+                color = extended.softIconSurface,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 52.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CameraGlyph(color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        text = stringResource(R.string.action_open_camera),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(text = stringResource(R.string.action_close))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingPillComposerBar(
+    draftText: String,
+    mediaAttachEnabled: Boolean,
+    attachmentMenuOpen: Boolean,
+    onDraftChange: (String) -> Unit,
+    onToggleAttachmentMenu: () -> Unit,
+    onRecordVoiceNoteClick: () -> Unit,
+    onSend: () -> Unit,
+) {
+    val hasText = draftText.isNotBlank()
+    val attachDescription = stringResource(R.string.action_attach_menu)
+    val sendDescription = stringResource(R.string.action_send)
+    val recordVnDescription = stringResource(R.string.action_record_vn)
+    val extended = TempChatThemeTokens.extended
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 4.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            CircleIconButton(
+                contentDescription = attachDescription,
+                onClick = onToggleAttachmentMenu,
+                enabled = mediaAttachEnabled,
+                containerColor = if (attachmentMenuOpen) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    extended.softIconSurface
+                },
+                borderColor = Color.Transparent,
+                size = 44.dp,
+            ) {
+                PlusGlyph(color = MaterialTheme.colorScheme.primary)
+            }
+
+            TextField(
                 value = draftText,
                 onValueChange = onDraftChange,
                 modifier = Modifier.weight(1f),
@@ -1123,78 +1368,47 @@ private fun ChatComposerBar(
                     Text(
                         text = stringResource(R.string.chat_input_placeholder),
                         style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
                 maxLines = 4,
-                shape = MaterialTheme.shapes.medium,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    disabledContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent,
+                ),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(
                     onSend = {
-                        if (canSend) onSend()
+                        if (hasText) onSend()
                     },
                 ),
             )
 
-            Button(
-                onClick = onSend,
-                enabled = canSend,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.heightIn(min = 52.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.action_send),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            OutlinedButton(
-                onClick = onPickFileClick,
-                enabled = mediaAttachEnabled,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 44.dp)
-                    .semantics { contentDescription = attachFileDescription },
-            ) {
-                Text(
-                    text = attachFileDescription,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
-
-            OutlinedButton(
-                onClick = onRecordVoiceNoteClick,
-                enabled = mediaAttachEnabled,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 44.dp)
-                    .semantics { contentDescription = recordVnDescription },
-            ) {
-                Text(
-                    text = recordVnDescription,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
-
-            OutlinedButton(
-                onClick = onOpenCameraClick,
-                enabled = mediaAttachEnabled,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 44.dp)
-                    .semantics { contentDescription = openCameraDescription },
-            ) {
-                Text(
-                    text = openCameraDescription,
-                    style = MaterialTheme.typography.labelMedium,
-                )
+            if (hasText) {
+                CircleIconButton(
+                    contentDescription = sendDescription,
+                    onClick = onSend,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    borderColor = Color.Transparent,
+                    size = 44.dp,
+                ) {
+                    SendGlyph(color = MaterialTheme.colorScheme.onPrimary)
+                }
+            } else {
+                CircleIconButton(
+                    contentDescription = recordVnDescription,
+                    onClick = onRecordVoiceNoteClick,
+                    enabled = mediaAttachEnabled,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    borderColor = Color.Transparent,
+                    size = 44.dp,
+                ) {
+                    MicGlyph(color = MaterialTheme.colorScheme.onPrimary)
+                }
             }
         }
     }

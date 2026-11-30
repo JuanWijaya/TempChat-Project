@@ -2,6 +2,23 @@
 <resources>
     <string name="app_name">TempChat</string>
     <string name="home_subtitle">Obrolan sementara satu lawan satu melalui Bluetooth tanpa internet.</string>
+
+    <string name="landing_badge">Bluetooth 1-on-1</string>
+    <string name="landing_headline">Obrolan Dekat,\nHilang Saat Usai</string>
+    <string name="landing_primary_card_title">Mulai sesi pribadi</string>
+    <string name="landing_primary_card_body">Kirim teks, voice note, foto, dan file langsung ke ponsel di dekat Anda.</string>
+    <string name="landing_tile_ephemeral_title">Tanpa Riwayat</string>
+    <string name="landing_tile_ephemeral_body">Semua isi chat dibersihkan otomatis saat sesi berakhir.</string>
+    <string name="landing_tile_export_title">Simpan Pilihan</string>
+    <string name="landing_tile_export_body">Salinan yang Anda ekspor tetap tersimpan di perangkat.</string>
+    <string name="action_start_chat">Mulai Chat</string>
+
+    <string name="session_hub_title">Mulai Sesi</string>
+    <string name="session_hub_headline">Pilih peran perangkat</string>
+    <string name="session_hub_subtitle">Satu perangkat membuat sesi, perangkat lain bergabung lewat Bluetooth.</string>
+    <string name="role_host_description">Tunggu rekan Anda terhubung langsung ke ponsel ini.</string>
+    <string name="role_participant_description">Pindai atau pilih ponsel Pembuat sesi di sekitar Anda.</string>
+
     <string name="action_create_session">Buat sesi</string>
     <string name="action_join_session">Gabung sesi</string>
     <string name="action_retry_cleanup">Bersihkan ulang sisa data</string>
@@ -17,9 +34,10 @@
     <string name="action_end_session">Akhiri sesi</string>
     <string name="action_confirm_yes">Ya, akhiri</string>
     <string name="action_send">Kirim</string>
-    <string name="action_attach_file">File</string>
-    <string name="action_record_vn">VN</string>
-    <string name="action_open_camera">Kamera</string>
+    <string name="action_attach_menu">Tambah lampiran</string>
+    <string name="action_attach_file">Kirim file</string>
+    <string name="action_record_vn">Rekam voice note</string>
+    <string name="action_open_camera">Ambil foto (Kamera)</string>
     <string name="action_stop_vn">Selesai rekam</string>
     <string name="action_discard">Buang</string>
     <string name="action_play">Putar</string>
@@ -74,10 +92,10 @@
     <string name="photo_tap_to_view">Ketuk foto untuk melihat ukuran penuh</string>
     <string name="photo_unreadable">Foto sementara tidak dapat ditampilkan.</string>
 
-    <string name="host_waiting_title">Menunggu peserta bergabung</string>
+    <string name="host_waiting_title">Menunggu peserta</string>
     <string name="host_waiting_body">Pastikan Bluetooth aktif dan tekan tombol di bawah bila perangkat lawan belum menemukan ponsel ini. Minta rekan Anda memilih Gabung sesi di TempChat.</string>
 
-    <string name="join_picker_title">Pilih perangkat Pembuat sesi</string>
+    <string name="join_picker_title">Pilih perangkat</string>
     <string name="join_paired_section">Perangkat tersimpan (ter-pairing)</string>
     <string name="join_discovered_section">Perangkat di sekitar</string>
     <string name="join_empty_paired">Belum ada perangkat ter-pairing. Gunakan tombol pindai di bawah atau pairing melalui Bluetooth sistem.</string>
@@ -85,7 +103,7 @@
     <string name="join_connecting_to">Menghubungkan ke %1$s...</string>
 
     <string name="chat_empty_title">Sesi tersambung dengan %1$s</string>
-    <string name="chat_empty_body">Belum ada pesan. Kirim teks, rekam voice note, ambil foto, atau pilih file untuk memulai. Semua isi sesi hanya tersimpan sementara dan akan dihapus saat sesi berakhir.</string>
+    <string name="chat_empty_body">Belum ada pesan. Kirim teks, ketuk + untuk file atau foto kamera, atau ketuk mikrofon untuk merekam voice note.</string>
     <string name="chat_input_placeholder">Tulis pesan sementara...</string>
     <string name="chat_sender_local">Anda</string>
     <string name="chat_status_sending">Mengirim...</string>
