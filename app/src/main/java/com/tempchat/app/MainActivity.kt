@@ -2,8 +2,10 @@ package com.tempchat.app
 
 import android.Manifest
 import android.bluetooth.BluetoothAdapter
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -62,6 +64,7 @@ class MainActivity : ComponentActivity() {
     private var mediaPermissionPermanentlyDenied by mutableStateOf(false)
     private var showCameraScreen by mutableStateOf(false)
     private var showSessionHub by mutableStateOf(false)
+    private var isDarkTheme by mutableStateOf(false)
 
     private data class PendingOutgoingFile(
         val metadata: AttachmentMetadata,
@@ -192,9 +195,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        isDarkTheme = loadSavedDarkThemePreference()
 
         setContent {
-            TempChatTheme {
+            TempChatTheme(darkTheme = isDarkTheme) {
                 val uiState by app.sessionManager.uiState.collectAsStateWithLifecycle()
                 val playbackState by app.voiceNotePlayer.playbackState.collectAsStateWithLifecycle()
 
@@ -220,6 +224,8 @@ class MainActivity : ComponentActivity() {
                         if (!showSessionHub) {
                             LandingScreen(
                                 uiState = uiState,
+                                isDarkTheme = isDarkTheme,
+                                onToggleTheme = { toggleAppTheme() },
                                 onStartChatClick = {
                                     app.sessionManager.dismissPreviousSessionNotice()
                                     showSessionHub = true
@@ -235,6 +241,8 @@ class MainActivity : ComponentActivity() {
                             }
                             HomeScreen(
                                 uiState = uiState,
+                                isDarkTheme = isDarkTheme,
+                                onToggleTheme = { toggleAppTheme() },
                                 onBackToLandingClick = { showSessionHub = false },
                                 onCreateSessionClick = { launchRoleStart(SessionRole.HOST) },
                                 onJoinSessionClick = { launchRoleStart(SessionRole.PARTICIPANT) },
@@ -548,5 +556,28 @@ class MainActivity : ComponentActivity() {
             Uri.fromParts("package", packageName, null),
         )
         startActivity(intent)
+    }
+
+    private fun loadSavedDarkThemePreference(): Boolean {
+        val prefs = getSharedPreferences(THEME_PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.contains(KEY_DARK_THEME)) {
+            return prefs.getBoolean(KEY_DARK_THEME, false)
+        }
+        val nightMask = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        return nightMask == Configuration.UI_MODE_NIGHT_YES
+    }
+
+    private fun toggleAppTheme() {
+        val next = !isDarkTheme
+        isDarkTheme = next
+        getSharedPreferences(THEME_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_DARK_THEME, next)
+            .apply()
+    }
+
+    companion object {
+        private const val THEME_PREFS_NAME = "tempchat_ui_prefs"
+        private const val KEY_DARK_THEME = "dark_theme_enabled"
     }
 }

@@ -41,13 +41,17 @@ import com.tempchat.app.session.SessionUiState
 import com.tempchat.app.ui.components.BluetoothGlyph
 import com.tempchat.app.ui.components.FileGlyph
 import com.tempchat.app.ui.components.ShieldGlyph
+import com.tempchat.app.ui.components.TempChatAppLogo
 import com.tempchat.app.ui.components.TempChatBackdrop
+import com.tempchat.app.ui.components.ThemeToggleButton
 import com.tempchat.app.ui.theme.TempChatTheme
 import com.tempchat.app.ui.theme.TempChatThemeTokens
 
 @Composable
 fun LandingScreen(
     uiState: SessionUiState,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
     onStartChatClick: () -> Unit,
     onRetryCleanupClick: () -> Unit,
     onDismissPreviousSessionNotice: () -> Unit,
@@ -71,38 +75,59 @@ fun LandingScreen(
                         .widthIn(max = 560.dp)
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 24.dp),
+                        .padding(horizontal = 20.dp, vertical = 22.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+                                ),
                             ) {
-                                BluetoothGlyph(
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(15.dp),
-                                )
-                                Text(
-                                    text = stringResource(R.string.landing_badge),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    BluetoothGlyph(
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.landing_badge),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
                             }
+
+                            ThemeToggleButton(
+                                isDarkTheme = isDarkTheme,
+                                onToggle = onToggleTheme,
+                            )
                         }
 
-                        Text(
-                            text = stringResource(R.string.landing_headline),
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.semantics { heading() },
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            TempChatAppLogo(size = 50.dp)
+
+                            Text(
+                                text = stringResource(R.string.app_name),
+                                style = MaterialTheme.typography.headlineLarge,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.semantics { heading() },
+                            )
+                        }
 
                         Text(
                             text = stringResource(R.string.home_subtitle),
@@ -349,6 +374,8 @@ private fun LandingScreenLightPreview() {
     TempChatTheme(darkTheme = false) {
         LandingScreen(
             uiState = SessionUiState(cleanupStatus = CleanupStatus.CLEAN),
+            isDarkTheme = false,
+            onToggleTheme = {},
             onStartChatClick = {},
             onRetryCleanupClick = {},
             onDismissPreviousSessionNotice = {},
@@ -362,6 +389,8 @@ private fun LandingScreenDarkPreview() {
     TempChatTheme(darkTheme = true) {
         LandingScreen(
             uiState = SessionUiState(cleanupStatus = CleanupStatus.CLEAN),
+            isDarkTheme = true,
+            onToggleTheme = {},
             onStartChatClick = {},
             onRetryCleanupClick = {},
             onDismissPreviousSessionNotice = {},

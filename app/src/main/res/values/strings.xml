@@ -4,7 +4,8 @@
     <string name="home_subtitle">Obrolan sementara satu lawan satu melalui Bluetooth tanpa internet.</string>
 
     <string name="landing_badge">Bluetooth 1-on-1</string>
-    <string name="landing_headline">Obrolan Dekat,\nHilang Saat Usai</string>
+    <string name="action_toggle_theme_dark">Aktifkan mode gelap</string>
+    <string name="action_toggle_theme_light">Aktifkan mode terang</string>
     <string name="landing_primary_card_title">Mulai sesi pribadi</string>
     <string name="landing_primary_card_body">Kirim teks, voice note, foto, dan file langsung ke ponsel di dekat Anda.</string>
     <string name="landing_tile_ephemeral_title">Tanpa Riwayat</string>

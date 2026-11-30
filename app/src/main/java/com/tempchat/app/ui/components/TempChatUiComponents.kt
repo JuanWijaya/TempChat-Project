@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,14 +32,17 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.tempchat.app.R
 import com.tempchat.app.ui.theme.TempChatThemeTokens
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Airy pastel ambient backdrop shared across TempChat screens.
@@ -499,6 +503,119 @@ fun FileGlyph(color: Color, modifier: Modifier = Modifier) {
             end = Offset(w * 0.58f, h * 0.68f),
             strokeWidth = stroke,
             cap = StrokeCap.Round,
+        )
+    }
+}
+
+@Composable
+fun ThemeToggleButton(
+    isDarkTheme: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val label = stringResource(
+        if (isDarkTheme) R.string.action_toggle_theme_light else R.string.action_toggle_theme_dark
+    )
+    CircleIconButton(
+        contentDescription = label,
+        onClick = onToggle,
+        modifier = modifier,
+    ) {
+        if (isDarkTheme) {
+            SunGlyph(color = MaterialTheme.colorScheme.primary)
+        } else {
+            MoonGlyph(color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+@Composable
+fun TempChatAppLogo(
+    size: Dp = 48.dp,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.size(size),
+        shape = RoundedCornerShape(15.dp),
+        color = Color(0xFF6B4CE6),
+        shadowElevation = 4.dp,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = this.size.width
+            val h = this.size.height
+            // Back lavender bubble
+            drawRoundRect(
+                color = Color(0xFFD8CEFF),
+                topLeft = Offset(w * 0.36f, h * 0.22f),
+                size = Size(w * 0.44f, h * 0.34f),
+                cornerRadius = CornerRadius(w * 0.12f, w * 0.12f),
+            )
+            // Front crisp white chat bubble with tail
+            drawRoundRect(
+                color = Color.White,
+                topLeft = Offset(w * 0.20f, h * 0.34f),
+                size = Size(w * 0.48f, h * 0.38f),
+                cornerRadius = CornerRadius(w * 0.13f, w * 0.13f),
+            )
+            val tail = Path().apply {
+                moveTo(w * 0.30f, h * 0.70f)
+                lineTo(w * 0.26f, h * 0.82f)
+                lineTo(w * 0.42f, h * 0.70f)
+                close()
+            }
+            drawPath(path = tail, color = Color.White)
+        }
+    }
+}
+
+@Composable
+fun SunGlyph(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.size(20.dp)) {
+        val stroke = 1.8.dp.toPx()
+        val center = Offset(size.width * 0.5f, size.height * 0.5f)
+        val innerR = size.minDimension * 0.20f
+        drawCircle(
+            color = color,
+            radius = innerR,
+            center = center,
+            style = Stroke(width = stroke),
+        )
+        val rayStart = size.minDimension * 0.31f
+        val rayEnd = size.minDimension * 0.41f
+        for (i in 0 until 8) {
+            val angle = Math.toRadians(i * 45.0)
+            val dx = cos(angle).toFloat()
+            val dy = sin(angle).toFloat()
+            drawLine(
+                color = color,
+                start = Offset(center.x + dx * rayStart, center.y + dy * rayStart),
+                end = Offset(center.x + dx * rayEnd, center.y + dy * rayEnd),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+        }
+    }
+}
+
+@Composable
+fun MoonGlyph(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.size(19.dp)) {
+        val w = size.width
+        val h = size.height
+        val stroke = 1.8.dp.toPx()
+        val path = Path().apply {
+            moveTo(w * 0.56f, h * 0.16f)
+            cubicTo(w * 0.30f, h * 0.18f, w * 0.18f, h * 0.42f, w * 0.22f, h * 0.62f)
+            cubicTo(w * 0.26f, h * 0.80f, w * 0.46f, h * 0.88f, w * 0.66f, h * 0.82f)
+            cubicTo(w * 0.76f, h * 0.79f, w * 0.82f, h * 0.72f, w * 0.84f, h * 0.66f)
+            cubicTo(w * 0.64f, h * 0.72f, w * 0.46f, h * 0.58f, w * 0.46f, h * 0.38f)
+            cubicTo(w * 0.46f, h * 0.28f, w * 0.50f, h * 0.21f, w * 0.56f, h * 0.16f)
+            close()
+        }
+        drawPath(
+            path = path,
+            color = color,
+            style = Stroke(width = stroke, join = StrokeJoin.Round),
         )
     }
 }

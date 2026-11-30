@@ -43,6 +43,7 @@ import com.tempchat.app.session.SessionUiState
 import com.tempchat.app.ui.components.BluetoothGlyph
 import com.tempchat.app.ui.components.ForwardArrowGlyph
 import com.tempchat.app.ui.components.TempChatBackdrop
+import com.tempchat.app.ui.components.ThemeToggleButton
 import com.tempchat.app.ui.components.TopNavigationHeader
 import com.tempchat.app.ui.theme.TempChatTheme
 import com.tempchat.app.ui.theme.TempChatThemeTokens
@@ -50,6 +51,8 @@ import com.tempchat.app.ui.theme.TempChatThemeTokens
 @Composable
 fun HomeScreen(
     uiState: SessionUiState,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
     onBackToLandingClick: () -> Unit,
     onCreateSessionClick: () -> Unit,
     onJoinSessionClick: () -> Unit,
@@ -85,6 +88,12 @@ fun HomeScreen(
                     TopNavigationHeader(
                         title = stringResource(R.string.session_hub_title),
                         onBackClick = onBackToLandingClick,
+                        trailingContent = {
+                            ThemeToggleButton(
+                                isDarkTheme = isDarkTheme,
+                                onToggle = onToggleTheme,
+                            )
+                        },
                     )
 
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -393,6 +402,8 @@ private fun HomeScreenLightPreview() {
     TempChatTheme(darkTheme = false) {
         HomeScreen(
             uiState = SessionUiState(cleanupStatus = CleanupStatus.CLEAN),
+            isDarkTheme = false,
+            onToggleTheme = {},
             onBackToLandingClick = {},
             onCreateSessionClick = {},
             onJoinSessionClick = {},
