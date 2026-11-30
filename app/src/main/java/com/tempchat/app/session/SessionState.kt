@@ -51,6 +51,13 @@ enum class AttachmentTransferStatus {
     FAILED,
 }
 
+enum class ExportStatus {
+    NOT_SAVED,
+    SAVING,
+    SAVED,
+    FAILED,
+}
+
 sealed interface SessionTimelineItem {
     val id: String
     val sender: MessageSender
@@ -74,6 +81,8 @@ data class AttachmentMessageItem(
     val bytesTransferred: Long = 0L,
     val localTempFilePath: String? = null,
     val errorReason: String? = null,
+    val exportStatus: ExportStatus = ExportStatus.NOT_SAVED,
+    val exportError: String? = null,
 ) : SessionTimelineItem
 
 data class SessionUiState(
@@ -81,6 +90,7 @@ data class SessionUiState(
     val activeRole: SessionRole = SessionRole.NONE,
     val cleanupStatus: CleanupStatus = CleanupStatus.IDLE,
     val failedCleanupCount: Int = 0,
+    val previousSessionEndedNotice: Boolean = false,
     val pendingPermissionRole: SessionRole? = null,
     val permissionDeniedPermanently: Boolean = false,
     val bluetoothUnsupported: Boolean = false,

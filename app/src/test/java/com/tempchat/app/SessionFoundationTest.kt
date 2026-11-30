@@ -9,6 +9,7 @@ import com.tempchat.app.session.CleanupStatus
 import com.tempchat.app.session.ConnectionStatus
 import com.tempchat.app.session.SessionManager
 import com.tempchat.app.storage.CleanupResult
+import com.tempchat.app.storage.InMemorySessionRecoveryTracker
 import com.tempchat.app.storage.TempStorageCleaner
 import com.tempchat.app.storage.TempStorageManager
 import java.io.File
@@ -68,6 +69,39 @@ class SessionFoundationTest {
         assertEquals(CleanupStatus.FAILED, state.cleanupStatus)
         assertEquals(2, state.failedCleanupCount)
         assertEquals(ConnectionStatus.IDLE, state.connectionStatus)
+    }
+
+    @Test
+    fun startupCleanupFlagsInterruptedPreviousSessionAndCleansLeftoverFiles() {
+        val sandbox = Files.createTempDirectory("tempchat_recovery_test").toFile()
+        try {
+            val filesDir = File(sandbox, "files").apply { mkdirs() }
+            val cacheDir = File(sandbox, "cache").apply { mkdirs() }
+            val storage = TempStorageManager(filesDir, cacheDir)
+            val tracker = InMemorySessionRecoveryTracker().apply { markSessionActive() }
+            val leftover = storage.createTempAttachmentFile("leftover", "msg.jpg", "in").apply {
+                writeText("leftover")
+            }
+
+            val manager = SessionManager(
+                storageCleaner = storage,
+                bluetoothController = NoOpBluetoothController(),
+                ioDispatcher = Dispatchers.Unconfined,
+                recoveryTracker = tracker,
+            )
+
+            manager.runStartupCleanup()
+
+            assertFalse(leftover.exists())
+            assertEquals(CleanupStatus.CLEAN, manager.uiState.value.cleanupStatus)
+            assertEquals(ConnectionStatus.IDLE, manager.uiState.value.connectionStatus)
+            assertTrue(manager.uiState.value.previousSessionEndedNotice)
+
+            manager.dismissPreviousSessionNotice()
+            assertFalse(manager.uiState.value.previousSessionEndedNotice)
+        } finally {
+            sandbox.deleteRecursively()
+        }
     }
 
     private class NoOpBluetoothController : BluetoothController {

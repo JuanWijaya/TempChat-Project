@@ -11,6 +11,8 @@ import com.tempchat.app.protocol.ProtocolFormatException
 import com.tempchat.app.protocol.ProtocolFrame
 import com.tempchat.app.protocol.TransferChunk
 import com.tempchat.app.storage.CleanupResult
+import com.tempchat.app.storage.InMemorySessionRecoveryTracker
+import com.tempchat.app.storage.SessionRecoveryTracker
 import com.tempchat.app.storage.TempStorageCleaner
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -35,12 +37,13 @@ import kotlinx.coroutines.launch
 
 /**
  * Single lifecycle owner for the active TempChat session, Bluetooth connection state,
- * ephemeral timeline items, attachment chunk streaming, and temporary storage cleanup.
+ * ephemeral timeline items, attachment chunk streaming, export, and temporary storage cleanup.
  */
 class SessionManager(
     private val storageCleaner: TempStorageCleaner,
     private val bluetoothController: BluetoothController,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val recoveryTracker: SessionRecoveryTracker = InMemorySessionRecoveryTracker(),
 ) {
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
 
@@ -76,10 +79,21 @@ class SessionManager(
     }
 
     fun runStartupCleanup() {
-        _uiState.update { it.copy(cleanupStatus = CleanupStatus.CLEANING, failedCleanupCount = 0) }
+        val wasInterrupted = recoveryTracker.consumeInterruptedSessionFlag()
+        _uiState.update {
+            it.copy(
+                cleanupStatus = CleanupStatus.CLEANING,
+                failedCleanupCount = 0,
+                previousSessionEndedNotice = it.previousSessionEndedNotice || wasInterrupted,
+            )
+        }
         scope.launch {
             performCleanup()
         }
+    }
+
+    fun dismissPreviousSessionNotice() {
+        _uiState.update { it.copy(previousSessionEndedNotice = false) }
     }
 
     fun startRoleEntry(role: SessionRole, hasRequiredPermissions: Boolean) {
@@ -100,6 +114,7 @@ class SessionManager(
             it.copy(
                 bluetoothUnsupported = false,
                 permissionDeniedPermanently = false,
+                previousSessionEndedNotice = false,
                 statusMessage = null,
             )
         }
@@ -395,11 +410,48 @@ class SessionManager(
         }
     }
 
+    fun exportAttachment(
+        attachmentId: String,
+        writeToDestination: (File) -> Unit,
+    ) {
+        val item = _uiState.value.timelineItems
+            .filterIsInstance<AttachmentMessageItem>()
+            .firstOrNull { it.id == attachmentId }
+            ?: return
+
+        val tempPath = item.localTempFilePath
+        if (item.transferStatus != AttachmentTransferStatus.COMPLETED || tempPath.isNullOrBlank()) {
+            return
+        }
+
+        updateAttachmentItem(attachmentId) { current ->
+            current.copy(exportStatus = ExportStatus.SAVING, exportError = null)
+        }
+
+        scope.launch {
+            try {
+                writeToDestination(File(tempPath))
+                updateAttachmentItem(attachmentId) { current ->
+                    current.copy(exportStatus = ExportStatus.SAVED, exportError = null)
+                }
+            } catch (ex: Exception) {
+                if (ex is CancellationException) throw ex
+                updateAttachmentItem(attachmentId) { current ->
+                    current.copy(
+                        exportStatus = ExportStatus.FAILED,
+                        exportError = ex.message ?: "Gagal menyimpan salinan ke perangkat.",
+                    )
+                }
+            }
+        }
+    }
+
     fun reportUiError(message: String) {
         _uiState.update { it.copy(statusMessage = message) }
     }
 
     fun cancelSetupOrDiscovery() {
+        recoveryTracker.clearSessionActive()
         bluetoothController.closeSession()
         _uiState.update {
             it.copy(
@@ -418,6 +470,7 @@ class SessionManager(
 
     fun endSession() {
         val wasConnected = _uiState.value.connectionStatus == ConnectionStatus.CONNECTED
+        recoveryTracker.clearSessionActive()
         abortAllActiveTransfers()
         _uiState.update {
             it.copy(
@@ -440,6 +493,7 @@ class SessionManager(
     }
 
     fun returnToHome() {
+        recoveryTracker.clearSessionActive()
         abortAllActiveTransfers()
         bluetoothController.closeSession()
         _uiState.update {
@@ -550,6 +604,7 @@ class SessionManager(
             }
 
             is BluetoothTransportEvent.Connected -> {
+                recoveryTracker.markSessionActive()
                 _uiState.update {
                     it.copy(
                         connectionStatus = ConnectionStatus.CONNECTED,
@@ -657,6 +712,7 @@ class SessionManager(
                         )
                     }
                 } else {
+                    recoveryTracker.clearSessionActive()
                     _uiState.update {
                         it.copy(
                             connectionStatus = ConnectionStatus.IDLE,

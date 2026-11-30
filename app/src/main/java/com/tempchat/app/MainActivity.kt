@@ -50,6 +50,7 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
 
     private var requestedRoleForPermissions: SessionRole = SessionRole.NONE
+    private var pendingSaveAttachmentId: String? = null
     private var pendingOutgoingFile by mutableStateOf<PendingOutgoingFile?>(null)
     private var pendingVoiceNote by mutableStateOf<VoiceNotePreviewUi?>(null)
     private var isRecordingVoiceNote by mutableStateOf(false)
@@ -174,6 +175,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val createDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("*/*")
+    ) { uri ->
+        val attachmentId = pendingSaveAttachmentId
+        pendingSaveAttachmentId = null
+        if (uri == null || attachmentId == null) return@registerForActivityResult
+        app.sessionManager.exportAttachment(attachmentId) { sourceFile ->
+            AttachmentFileHelper.exportTempFileToUri(contentResolver, sourceFile, uri)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -206,6 +218,9 @@ class MainActivity : ComponentActivity() {
                         onCreateSessionClick = { launchRoleStart(SessionRole.HOST) },
                         onJoinSessionClick = { launchRoleStart(SessionRole.PARTICIPANT) },
                         onRetryCleanupClick = { app.sessionManager.runStartupCleanup() },
+                        onDismissPreviousSessionNotice = {
+                            app.sessionManager.dismissPreviousSessionNotice()
+                        },
                         onConfirmPermissionRationale = { role ->
                             app.sessionManager.clearPendingPermissionPrompt()
                             requestBluetoothPermissions(role)
@@ -292,6 +307,10 @@ class MainActivity : ComponentActivity() {
                                 onAcceptAttachment = { id -> app.sessionManager.acceptIncomingAttachment(id) },
                                 onRejectAttachment = { id -> app.sessionManager.rejectIncomingAttachment(id) },
                                 onCancelTransfer = { id -> app.sessionManager.cancelAttachmentTransfer(id) },
+                                onSaveAttachmentToDevice = { item ->
+                                    pendingSaveAttachmentId = item.id
+                                    createDocumentLauncher.launch(item.metadata.fileName)
+                                },
                                 onEndSessionConfirmed = {
                                     cleanupLocalMediaUiState()
                                     app.sessionManager.endSession()
@@ -416,7 +435,7 @@ class MainActivity : ComponentActivity() {
 
     private fun cancelVoiceRecording() {
         isRecordingVoiceNote = false
-        lifecycleScope.launch(Dispatchers.IO) {
+        lifecycleScope.launch {
             app.voiceNoteRecorder.cancelRecording()
         }
     }
@@ -458,6 +477,7 @@ class MainActivity : ComponentActivity() {
         showCameraScreen = false
         showCameraRationaleDialog = false
         showMicRationaleDialog = false
+        pendingSaveAttachmentId = null
         if (isRecordingVoiceNote) {
             isRecordingVoiceNote = false
             lifecycleScope.launch(Dispatchers.IO) {

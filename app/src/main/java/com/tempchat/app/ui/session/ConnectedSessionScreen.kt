@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -66,6 +67,7 @@ import com.tempchat.app.protocol.AttachmentMetadata
 import com.tempchat.app.session.AttachmentMessageItem
 import com.tempchat.app.session.AttachmentTransferStatus
 import com.tempchat.app.session.ConnectionStatus
+import com.tempchat.app.session.ExportStatus
 import com.tempchat.app.session.MessageDeliveryStatus
 import com.tempchat.app.session.MessageSender
 import com.tempchat.app.session.SessionUiState
@@ -118,6 +120,7 @@ fun ConnectedSessionScreen(
     onAcceptAttachment: (String) -> Unit,
     onRejectAttachment: (String) -> Unit,
     onCancelTransfer: (String) -> Unit,
+    onSaveAttachmentToDevice: (AttachmentMessageItem) -> Unit,
     onEndSessionConfirmed: () -> Unit,
     onBackHomeClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -272,6 +275,7 @@ fun ConnectedSessionScreen(
                                             onAccept = { onAcceptAttachment(item.id) },
                                             onReject = { onRejectAttachment(item.id) },
                                             onCancel = { onCancelTransfer(item.id) },
+                                            onSaveToDevice = { onSaveAttachmentToDevice(item) },
                                         )
                                     }
                                 }
@@ -607,6 +611,7 @@ private fun AttachmentCardBubble(
     onAccept: () -> Unit,
     onReject: () -> Unit,
     onCancel: () -> Unit,
+    onSaveToDevice: () -> Unit,
 ) {
     val isLocal = item.sender == MessageSender.LOCAL
     val senderLabel = if (isLocal) stringResource(R.string.chat_sender_local) else peerName
@@ -756,6 +761,14 @@ private fun AttachmentCardBubble(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary,
                         )
+
+                        if (!isLocal && !tempPath.isNullOrBlank()) {
+                            ExportAttachmentSection(
+                                exportStatus = item.exportStatus,
+                                exportError = item.exportError,
+                                onSaveToDevice = onSaveToDevice,
+                            )
+                        }
                     }
 
                     AttachmentTransferStatus.REJECTED -> {
@@ -781,6 +794,71 @@ private fun AttachmentCardBubble(
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExportAttachmentSection(
+    exportStatus: ExportStatus,
+    exportError: String?,
+    onSaveToDevice: () -> Unit,
+) {
+    when (exportStatus) {
+        ExportStatus.NOT_SAVED -> {
+            OutlinedButton(
+                onClick = onSaveToDevice,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp),
+            ) {
+                Text(text = stringResource(R.string.action_save_to_device))
+            }
+        }
+
+        ExportStatus.SAVING -> {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                )
+                Text(
+                    text = stringResource(R.string.export_saving),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        ExportStatus.SAVED -> {
+            Text(
+                text = stringResource(R.string.export_saved_notice),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+
+        ExportStatus.FAILED -> {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = exportError ?: "Gagal menyimpan salinan ke perangkat.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                OutlinedButton(
+                    onClick = onSaveToDevice,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 44.dp),
+                ) {
+                    Text(text = stringResource(R.string.action_retry_save))
                 }
             }
         }

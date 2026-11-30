@@ -13,10 +13,13 @@ import com.tempchat.app.protocol.ProtocolFrame
 import com.tempchat.app.protocol.TransferChunk
 import com.tempchat.app.session.AttachmentMessageItem
 import com.tempchat.app.session.AttachmentTransferStatus
+import com.tempchat.app.session.ExportStatus
 import com.tempchat.app.session.SessionManager
 import com.tempchat.app.session.SessionRole
 import com.tempchat.app.storage.TempStorageManager
+import com.tempchat.app.transfer.AttachmentFileHelper
 import java.io.File
+import java.io.FileOutputStream
 import java.nio.file.Files
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -288,6 +291,65 @@ class AttachmentTransferTest {
 
             controller.emit(BluetoothTransportEvent.Disconnected(reason = null))
             assertFalse(File(stagedPath).exists())
+        } finally {
+            sandbox.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun exportedAttachmentSurvivesSessionEndWhileTempFileIsDeleted() {
+        val sandbox = Files.createTempDirectory("tempchat_export_test").toFile()
+        try {
+            val storage = TempStorageManager(File(sandbox, "files"), File(sandbox, "cache"))
+            val externalExportDir = File(sandbox, "user_downloads").apply { mkdirs() }
+            val exportedCopy = File(externalExportDir, "saved_photo.jpg")
+            val controller = RecordingBluetoothController()
+            val manager = SessionManager(storage, controller, Dispatchers.Unconfined)
+
+            manager.startRoleEntry(SessionRole.PARTICIPANT, hasRequiredPermissions = true)
+            controller.emit(BluetoothTransportEvent.Connected("Host"))
+
+            val content = ByteArray(4_096) { idx -> (idx % 97).toByte() }
+            val meta = AttachmentMetadata(
+                id = "exp-1",
+                fileName = "saved_photo.jpg",
+                mimeType = "image/jpeg",
+                sizeBytes = content.size.toLong(),
+                kind = AttachmentKind.PHOTO,
+            )
+
+            controller.emit(BluetoothTransportEvent.FrameReceived(AttachmentProtocol.encodeOffer(meta)))
+            manager.acceptIncomingAttachment("exp-1")
+            controller.emit(
+                BluetoothTransportEvent.FrameReceived(
+                    AttachmentProtocol.encodeChunk(TransferChunk("exp-1", 0, content))
+                )
+            )
+            controller.emit(
+                BluetoothTransportEvent.FrameReceived(
+                    AttachmentProtocol.encodeDecision(PacketType.TRANSFER_COMPLETE, "exp-1")
+                )
+            )
+
+            val received = manager.uiState.value.timelineItems.single() as AttachmentMessageItem
+            val tempFilePath = received.localTempFilePath!!
+            assertTrue(File(tempFilePath).exists())
+
+            manager.exportAttachment("exp-1") { sourceFile ->
+                FileOutputStream(exportedCopy).use { out ->
+                    AttachmentFileHelper.exportTempFileToStream(sourceFile, out)
+                }
+            }
+
+            val savedItem = manager.uiState.value.timelineItems.single() as AttachmentMessageItem
+            assertEquals(ExportStatus.SAVED, savedItem.exportStatus)
+            assertTrue(exportedCopy.exists())
+            assertArrayEquals(content, exportedCopy.readBytes())
+
+            manager.endSession()
+            assertFalse(File(tempFilePath).exists())
+            assertTrue(exportedCopy.exists())
+            assertArrayEquals(content, exportedCopy.readBytes())
         } finally {
             sandbox.deleteRecursively()
         }

@@ -6,6 +6,7 @@ import com.tempchat.app.bluetooth.BluetoothController
 import com.tempchat.app.media.VoiceNotePlayer
 import com.tempchat.app.media.VoiceNoteRecorder
 import com.tempchat.app.session.SessionManager
+import com.tempchat.app.storage.SharedPrefsSessionRecoveryTracker
 import com.tempchat.app.storage.TempStorageManager
 
 class TempChatApp : Application() {
@@ -35,6 +36,7 @@ class TempChatApp : Application() {
         sessionManager = SessionManager(
             storageCleaner = tempStorageManager,
             bluetoothController = bluetoothController,
+            recoveryTracker = SharedPrefsSessionRecoveryTracker(applicationContext),
         )
         voiceNoteRecorder = VoiceNoteRecorder(
             context = applicationContext,

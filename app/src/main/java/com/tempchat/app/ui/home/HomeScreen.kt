@@ -49,6 +49,7 @@ fun HomeScreen(
     onCreateSessionClick: () -> Unit,
     onJoinSessionClick: () -> Unit,
     onRetryCleanupClick: () -> Unit,
+    onDismissPreviousSessionNotice: () -> Unit,
     onConfirmPermissionRationale: (SessionRole) -> Unit,
     onDismissPermissionRationale: () -> Unit,
     onEnableBluetoothClick: () -> Unit,
@@ -86,6 +87,37 @@ fun HomeScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+
+                if (uiState.previousSessionEndedNotice) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.previous_session_ended_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                            Text(
+                                text = stringResource(R.string.previous_session_ended_body),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                            TextButton(
+                                onClick = onDismissPreviousSessionNotice,
+                                modifier = Modifier.heightIn(min = 44.dp),
+                            ) {
+                                Text(text = stringResource(R.string.action_close))
+                            }
+                        }
+                    }
                 }
 
                 SessionEntryCard(
@@ -398,6 +430,7 @@ private fun HomeScreenLightPreview() {
             onCreateSessionClick = {},
             onJoinSessionClick = {},
             onRetryCleanupClick = {},
+            onDismissPreviousSessionNotice = {},
             onConfirmPermissionRationale = {},
             onDismissPermissionRationale = {},
             onEnableBluetoothClick = {},

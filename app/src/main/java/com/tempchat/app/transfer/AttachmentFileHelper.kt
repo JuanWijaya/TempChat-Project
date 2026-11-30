@@ -7,8 +7,10 @@ import com.tempchat.app.protocol.AttachmentKind
 import com.tempchat.app.protocol.AttachmentMetadata
 import com.tempchat.app.protocol.AttachmentProtocol
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.OutputStream
 import java.util.Locale
 import java.util.UUID
 
@@ -22,7 +24,7 @@ sealed interface PreparedAttachmentResult {
 }
 
 /**
- * Resolves metadata and streams user-selected documents into TempChat's private temporary storage
+ * Resolves metadata and streams user-selected documents into/out of TempChat's private temporary storage
  * without loading entire files into RAM.
  */
 object AttachmentFileHelper {
@@ -122,6 +124,36 @@ object AttachmentFileHelper {
             throw IOException("Ukuran file berubah atau tidak terbaca penuh.")
         }
         return totalCopied
+    }
+
+    fun exportTempFileToUri(
+        contentResolver: ContentResolver,
+        sourceFile: File,
+        destinationUri: Uri,
+    ) {
+        val output = contentResolver.openOutputStream(destinationUri)
+            ?: throw IOException("Lokasi penyimpanan tujuan tidak dapat dibuka.")
+        output.use { dest ->
+            exportTempFileToStream(sourceFile, dest)
+        }
+    }
+
+    fun exportTempFileToStream(
+        sourceFile: File,
+        destinationStream: OutputStream,
+    ) {
+        if (!sourceFile.exists() || sourceFile.length() <= 0L) {
+            throw IOException("File sementara tidak ditemukan atau sudah dibersihkan.")
+        }
+        val buffer = ByteArray(AttachmentProtocol.CHUNK_SIZE_BYTES)
+        FileInputStream(sourceFile).use { input ->
+            while (true) {
+                val read = input.read(buffer)
+                if (read == -1) break
+                destinationStream.write(buffer, 0, read)
+            }
+            destinationStream.flush()
+        }
     }
 
     fun formatByteSize(bytes: Long): String {

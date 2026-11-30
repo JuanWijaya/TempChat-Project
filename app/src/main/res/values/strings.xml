@@ -30,6 +30,8 @@
     <string name="action_take_photo">Ambil foto</string>
     <string name="action_switch_camera">Balik kamera</string>
     <string name="action_retake_photo">Ulangi</string>
+    <string name="action_save_to_device">Simpan ke perangkat</string>
+    <string name="action_retry_save">Simpan ulang</string>
 
     <string name="status_label">Status sesi</string>
     <string name="status_idle">Siap memulai sesi baru</string>
@@ -43,6 +45,9 @@
     <string name="status_cleaning">Memeriksa sisa data sementara...</string>
     <string name="status_cleanup_ok">Tidak ada sisa sesi sebelumnya.</string>
     <string name="status_cleanup_failed">Sebagian berkas sementara gagal dihapus. Coba bersihkan ulang atau mulai ulang aplikasi.</string>
+
+    <string name="previous_session_ended_title">Sesi sebelumnya berakhir</string>
+    <string name="previous_session_ended_body">Sesi sebelumnya berakhir karena aplikasi ditutup atau koneksi terputus. Seluruh data sementara TempChat telah dibersihkan dan sesi tidak dilanjutkan.</string>
 
     <string name="boundary_title">Batasan penyimpanan sementara</string>
     <string name="boundary_body">Pesan, rekaman suara, foto, dan file sesi hanya disimpan sementara di TempChat dan dibuang saat sesi berakhir. Salinan yang Anda simpan ke perangkat melalui pemilih dokumen tetap ada setelah sesi selesai. Status pairing Bluetooth tetap dikelola oleh sistem Android.</string>
@@ -99,6 +104,9 @@
     <string name="attachment_status_rejected">Transfer ditolak</string>
     <string name="attachment_status_cancelled">Transfer dibatalkan</string>
     <string name="attachment_status_failed">Transfer gagal</string>
+
+    <string name="export_saving">Menyimpan salinan ke perangkat...</string>
+    <string name="export_saved_notice">Tersimpan ke perangkat. Salinan ini bersifat permanen dan tidak dihapus saat sesi berakhir.</string>
 
     <string name="disconnected_notice">Koneksi Bluetooth terputus. Sesi telah dihentikan dan data sementara dibersihkan.</string>
     <string name="ended_notice">Sesi telah berakhir. Pesan dan data sementara TempChat sudah dibersihkan.</string>
