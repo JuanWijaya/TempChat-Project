@@ -17,6 +17,10 @@
     <string name="action_end_session">Akhiri sesi</string>
     <string name="action_confirm_yes">Ya, akhiri</string>
     <string name="action_send">Kirim</string>
+    <string name="action_attach_file">File</string>
+    <string name="action_accept_transfer">Terima</string>
+    <string name="action_reject_transfer">Tolak</string>
+    <string name="action_cancel_transfer">Batalkan</string>
 
     <string name="status_label">Status sesi</string>
     <string name="status_idle">Siap memulai sesi baru</string>
@@ -50,14 +54,24 @@
     <string name="join_connecting_to">Menghubungkan ke %1$s...</string>
 
     <string name="chat_empty_title">Sesi tersambung dengan %1$s</string>
-    <string name="chat_empty_body">Belum ada pesan. Kirim pesan teks di bawah untuk memulai obrolan. Semua isi obrolan hanya tersimpan sementara dan akan dihapus saat sesi berakhir.</string>
+    <string name="chat_empty_body">Belum ada pesan. Kirim teks atau pilih file untuk memulai. Semua isi sesi hanya tersimpan sementara dan akan dihapus saat sesi berakhir.</string>
     <string name="chat_input_placeholder">Tulis pesan sementara...</string>
     <string name="chat_sender_local">Anda</string>
     <string name="chat_status_sending">Mengirim...</string>
     <string name="chat_status_failed">Gagal dikirim</string>
 
+    <string name="attachment_preview_title">Pratinjau lampiran</string>
+    <string name="attachment_preview_note">File baru akan ditransfer setelah penerima menekan Terima.</string>
+    <string name="attachment_status_staging">Menyiapkan file...</string>
+    <string name="attachment_status_waiting_accept">Menunggu persetujuan penerima...</string>
+    <string name="attachment_status_incoming_offer">Permintaan kirim file masuk</string>
+    <string name="attachment_status_completed">Transfer selesai</string>
+    <string name="attachment_status_rejected">Transfer ditolak</string>
+    <string name="attachment_status_cancelled">Transfer dibatalkan</string>
+    <string name="attachment_status_failed">Transfer gagal</string>
+
     <string name="disconnected_notice">Koneksi Bluetooth terputus. Sesi telah dihentikan dan data sementara dibersihkan.</string>
     <string name="ended_notice">Sesi telah berakhir. Pesan dan data sementara TempChat sudah dibersihkan.</string>
     <string name="end_session_confirm_title">Akhiri sesi?</string>
-    <string name="end_session_confirm_body">Perangkat lawan akan diberi tahu bahwa sesi berakhir, pesan sementara dihapus, dan koneksi Bluetooth ditutup.</string>
+    <string name="end_session_confirm_body">Perangkat lawan akan diberi tahu bahwa sesi berakhir, pesan serta lampiran sementara dihapus, dan koneksi Bluetooth ditutup.</string>
 </resources>

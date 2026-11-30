@@ -52,6 +52,9 @@ class SessionFoundationTest {
     fun sessionManagerRecordsPartialCleanupFailureHonestly() {
         val failingCleaner = object : TempStorageCleaner {
             override fun cleanupSessionData(): CleanupResult = CleanupResult.PartialFailure(failedCount = 2)
+            override fun createTempAttachmentFile(attachmentId: String, fileName: String, directionPrefix: String): File =
+                File.createTempFile("unused", ".tmp")
+            override fun deleteTempFile(path: String?) = Unit
         }
         val sessionManager = SessionManager(
             storageCleaner = failingCleaner,

@@ -10,20 +10,35 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.tempchat.app.bluetooth.BluetoothAvailability
 import com.tempchat.app.bluetooth.BluetoothPermissionHelper
+import com.tempchat.app.protocol.AttachmentMetadata
 import com.tempchat.app.session.ConnectionStatus
 import com.tempchat.app.session.SessionRole
+import com.tempchat.app.transfer.AttachmentFileHelper
+import com.tempchat.app.transfer.PreparedAttachmentResult
 import com.tempchat.app.ui.home.HomeScreen
 import com.tempchat.app.ui.session.ConnectedSessionScreen
 import com.tempchat.app.ui.session.SessionSetupScreen
 import com.tempchat.app.ui.theme.TempChatTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
     private var requestedRoleForPermissions: SessionRole = SessionRole.NONE
+    private var pendingOutgoingFile by mutableStateOf<PendingOutgoingFile?>(null)
+
+    private data class PendingOutgoingFile(
+        val metadata: AttachmentMetadata,
+        val uri: Uri,
+    )
 
     private val app: TempChatApp
         get() = application as TempChatApp
@@ -67,6 +82,26 @@ class MainActivity : ComponentActivity() {
         // System dialog handles discoverability result directly.
     }
 
+    private val openDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                AttachmentFileHelper.inspectDocumentUri(contentResolver, uri)
+            }
+            when (result) {
+                is PreparedAttachmentResult.Ready -> {
+                    pendingOutgoingFile = PendingOutgoingFile(result.metadata, result.uri)
+                }
+
+                is PreparedAttachmentResult.Invalid -> {
+                    app.sessionManager.reportUiError(result.message)
+                }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -76,22 +111,25 @@ class MainActivity : ComponentActivity() {
                 val uiState by app.sessionManager.uiState.collectAsStateWithLifecycle()
 
                 when (uiState.connectionStatus) {
-                    ConnectionStatus.IDLE -> HomeScreen(
-                        uiState = uiState,
-                        onCreateSessionClick = { launchRoleStart(SessionRole.HOST) },
-                        onJoinSessionClick = { launchRoleStart(SessionRole.PARTICIPANT) },
-                        onRetryCleanupClick = { app.sessionManager.runStartupCleanup() },
-                        onConfirmPermissionRationale = { role ->
-                            app.sessionManager.clearPendingPermissionPrompt()
-                            requestBluetoothPermissions(role)
-                        },
-                        onDismissPermissionRationale = {
-                            app.sessionManager.dismissPermissionRationale()
-                        },
-                        onEnableBluetoothClick = { requestEnableBluetooth() },
-                        onOpenSettingsClick = { openAppSettings() },
-                        onDismissNoticeClick = { app.sessionManager.dismissNotice() },
-                    )
+                    ConnectionStatus.IDLE -> {
+                        pendingOutgoingFile = null
+                        HomeScreen(
+                            uiState = uiState,
+                            onCreateSessionClick = { launchRoleStart(SessionRole.HOST) },
+                            onJoinSessionClick = { launchRoleStart(SessionRole.PARTICIPANT) },
+                            onRetryCleanupClick = { app.sessionManager.runStartupCleanup() },
+                            onConfirmPermissionRationale = { role ->
+                                app.sessionManager.clearPendingPermissionPrompt()
+                                requestBluetoothPermissions(role)
+                            },
+                            onDismissPermissionRationale = {
+                                app.sessionManager.dismissPermissionRationale()
+                            },
+                            onEnableBluetoothClick = { requestEnableBluetooth() },
+                            onOpenSettingsClick = { openAppSettings() },
+                            onDismissNoticeClick = { app.sessionManager.dismissNotice() },
+                        )
+                    }
 
                     ConnectionStatus.WAITING,
                     ConnectionStatus.SEARCHING,
@@ -106,12 +144,35 @@ class MainActivity : ComponentActivity() {
 
                     ConnectionStatus.CONNECTED,
                     ConnectionStatus.DISCONNECTED,
-                    ConnectionStatus.ENDED -> ConnectedSessionScreen(
-                        uiState = uiState,
-                        onSendTextClick = { text -> app.sessionManager.sendTextMessage(text) },
-                        onEndSessionConfirmed = { app.sessionManager.endSession() },
-                        onBackHomeClick = { app.sessionManager.returnToHome() },
-                    )
+                    ConnectionStatus.ENDED -> {
+                        if (uiState.connectionStatus != ConnectionStatus.CONNECTED) {
+                            pendingOutgoingFile = null
+                        }
+                        ConnectedSessionScreen(
+                            uiState = uiState,
+                            pendingAttachmentPreview = pendingOutgoingFile?.metadata,
+                            onConfirmSendAttachment = {
+                                val selected = pendingOutgoingFile ?: return@ConnectedSessionScreen
+                                pendingOutgoingFile = null
+                                app.sessionManager.sendAttachment(selected.metadata) { destFile ->
+                                    AttachmentFileHelper.copyUriToTempFile(
+                                        contentResolver = contentResolver,
+                                        uri = selected.uri,
+                                        destinationFile = destFile,
+                                        expectedSizeBytes = selected.metadata.sizeBytes,
+                                    )
+                                }
+                            },
+                            onDismissAttachmentPreview = { pendingOutgoingFile = null },
+                            onPickFileClick = { openDocumentLauncher.launch(arrayOf("*/*")) },
+                            onSendTextClick = { text -> app.sessionManager.sendTextMessage(text) },
+                            onAcceptAttachment = { id -> app.sessionManager.acceptIncomingAttachment(id) },
+                            onRejectAttachment = { id -> app.sessionManager.rejectIncomingAttachment(id) },
+                            onCancelTransfer = { id -> app.sessionManager.cancelAttachmentTransfer(id) },
+                            onEndSessionConfirmed = { app.sessionManager.endSession() },
+                            onBackHomeClick = { app.sessionManager.returnToHome() },
+                        )
+                    }
                 }
             }
         }

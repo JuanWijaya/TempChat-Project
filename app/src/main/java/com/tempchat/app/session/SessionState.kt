@@ -1,6 +1,7 @@
 package com.tempchat.app.session
 
 import com.tempchat.app.bluetooth.BluetoothDeviceItem
+import com.tempchat.app.protocol.AttachmentMetadata
 
 /**
  * Connection lifecycle states required across the TempChat session flow (FR-01).
@@ -39,13 +40,41 @@ enum class MessageDeliveryStatus {
     FAILED,
 }
 
-data class ChatMessage(
-    val id: String,
-    val sender: MessageSender,
+enum class AttachmentTransferStatus {
+    STAGING,
+    WAITING_ACCEPT,
+    AWAITING_DECISION,
+    TRANSFERRING,
+    COMPLETED,
+    REJECTED,
+    CANCELLED,
+    FAILED,
+}
+
+sealed interface SessionTimelineItem {
+    val id: String
+    val sender: MessageSender
+    val timestampMillis: Long
+}
+
+data class TextMessageItem(
+    override val id: String,
+    override val sender: MessageSender,
     val text: String,
-    val timestampMillis: Long,
+    override val timestampMillis: Long,
     val deliveryStatus: MessageDeliveryStatus = MessageDeliveryStatus.SENT,
-)
+) : SessionTimelineItem
+
+data class AttachmentMessageItem(
+    override val id: String,
+    override val sender: MessageSender,
+    override val timestampMillis: Long,
+    val metadata: AttachmentMetadata,
+    val transferStatus: AttachmentTransferStatus,
+    val bytesTransferred: Long = 0L,
+    val localTempFilePath: String? = null,
+    val errorReason: String? = null,
+) : SessionTimelineItem
 
 data class SessionUiState(
     val connectionStatus: ConnectionStatus = ConnectionStatus.IDLE,
@@ -61,6 +90,19 @@ data class SessionUiState(
     val isScanning: Boolean = false,
     val connectingPeerName: String? = null,
     val connectedPeerName: String? = null,
-    val messages: List<ChatMessage> = emptyList(),
+    val timelineItems: List<SessionTimelineItem> = emptyList(),
     val statusMessage: String? = null,
-)
+) {
+    val hasActiveTransfer: Boolean
+        get() = timelineItems.any { item ->
+            item is AttachmentMessageItem && item.transferStatus in ACTIVE_TRANSFER_STATES
+        }
+
+    companion object {
+        private val ACTIVE_TRANSFER_STATES = setOf(
+            AttachmentTransferStatus.STAGING,
+            AttachmentTransferStatus.WAITING_ACCEPT,
+            AttachmentTransferStatus.TRANSFERRING,
+        )
+    }
+}

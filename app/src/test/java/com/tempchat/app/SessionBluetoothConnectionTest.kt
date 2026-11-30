@@ -14,8 +14,10 @@ import com.tempchat.app.session.MessageDeliveryStatus
 import com.tempchat.app.session.MessageSender
 import com.tempchat.app.session.SessionManager
 import com.tempchat.app.session.SessionRole
+import com.tempchat.app.session.TextMessageItem
 import com.tempchat.app.storage.CleanupResult
 import com.tempchat.app.storage.TempStorageCleaner
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -78,15 +80,15 @@ class SessionBluetoothConnectionTest {
         assertEquals("Pixel 9", manager.uiState.value.connectedPeerName)
 
         manager.sendTextMessage("Halo peer")
-        assertEquals(1, manager.uiState.value.messages.size)
-        assertEquals(MessageSender.LOCAL, manager.uiState.value.messages.first().sender)
-        assertEquals(MessageDeliveryStatus.SENT, manager.uiState.value.messages.first().deliveryStatus)
+        val sentItem = manager.uiState.value.timelineItems.single() as TextMessageItem
+        assertEquals(MessageSender.LOCAL, sentItem.sender)
+        assertEquals(MessageDeliveryStatus.SENT, sentItem.deliveryStatus)
         assertEquals(PacketType.TEXT, controller.sentFrames.first().type)
 
         manager.endSession()
         assertEquals(ConnectionStatus.ENDED, manager.uiState.value.connectionStatus)
         assertNull(manager.uiState.value.connectedPeerName)
-        assertTrue(manager.uiState.value.messages.isEmpty())
+        assertTrue(manager.uiState.value.timelineItems.isEmpty())
         assertTrue(controller.sentSessionEndAndClosed)
         assertEquals(1, cleaner.cleanCount)
     }
@@ -105,13 +107,13 @@ class SessionBluetoothConnectionTest {
         controller.emit(BluetoothTransportEvent.Connected("Galaxy S25"))
         controller.emit(BluetoothTransportEvent.FrameReceived(ProtocolFrame.text("Pesan masuk")))
 
-        assertEquals(1, manager.uiState.value.messages.size)
-        assertEquals(MessageSender.PEER, manager.uiState.value.messages.first().sender)
-        assertEquals("Pesan masuk", manager.uiState.value.messages.first().text)
+        val receivedItem = manager.uiState.value.timelineItems.single() as TextMessageItem
+        assertEquals(MessageSender.PEER, receivedItem.sender)
+        assertEquals("Pesan masuk", receivedItem.text)
 
         controller.emit(BluetoothTransportEvent.PeerEndedSession)
         assertEquals(ConnectionStatus.ENDED, manager.uiState.value.connectionStatus)
-        assertTrue(manager.uiState.value.messages.isEmpty())
+        assertTrue(manager.uiState.value.timelineItems.isEmpty())
         assertEquals(1, cleaner.cleanCount)
     }
 
@@ -158,6 +160,13 @@ class SessionBluetoothConnectionTest {
         override fun cleanupSessionData(): CleanupResult {
             cleanCount += 1
             return CleanupResult.Success
+        }
+
+        override fun createTempAttachmentFile(attachmentId: String, fileName: String, directionPrefix: String): File =
+            File.createTempFile("${directionPrefix}_$attachmentId", ".tmp")
+
+        override fun deleteTempFile(path: String?) {
+            if (!path.isNullOrBlank()) File(path).delete()
         }
     }
 

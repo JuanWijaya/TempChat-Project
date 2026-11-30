@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -41,15 +42,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tempchat.app.R
-import com.tempchat.app.session.ChatMessage
+import com.tempchat.app.protocol.AttachmentKind
+import com.tempchat.app.protocol.AttachmentMetadata
+import com.tempchat.app.session.AttachmentMessageItem
+import com.tempchat.app.session.AttachmentTransferStatus
 import com.tempchat.app.session.ConnectionStatus
 import com.tempchat.app.session.MessageDeliveryStatus
 import com.tempchat.app.session.MessageSender
 import com.tempchat.app.session.SessionUiState
+import com.tempchat.app.session.TextMessageItem
+import com.tempchat.app.transfer.AttachmentFileHelper
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -57,7 +65,14 @@ import java.util.Locale
 @Composable
 fun ConnectedSessionScreen(
     uiState: SessionUiState,
+    pendingAttachmentPreview: AttachmentMetadata?,
+    onConfirmSendAttachment: () -> Unit,
+    onDismissAttachmentPreview: () -> Unit,
+    onPickFileClick: () -> Unit,
     onSendTextClick: (String) -> Unit,
+    onAcceptAttachment: (String) -> Unit,
+    onRejectAttachment: (String) -> Unit,
+    onCancelTransfer: (String) -> Unit,
     onEndSessionConfirmed: () -> Unit,
     onBackHomeClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -66,9 +81,9 @@ fun ConnectedSessionScreen(
     var draftMessage by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
 
-    LaunchedEffect(uiState.messages.size) {
-        if (uiState.messages.isNotEmpty()) {
-            listState.animateScrollToItem(uiState.messages.lastIndex)
+    LaunchedEffect(uiState.timelineItems.size) {
+        if (uiState.timelineItems.isNotEmpty()) {
+            listState.animateScrollToItem(uiState.timelineItems.lastIndex)
         }
     }
 
@@ -117,7 +132,7 @@ fun ConnectedSessionScreen(
                             }
                         }
 
-                        if (uiState.messages.isEmpty()) {
+                        if (uiState.timelineItems.isEmpty()) {
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -160,20 +175,33 @@ fun ConnectedSessionScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 items(
-                                    items = uiState.messages,
+                                    items = uiState.timelineItems,
                                     key = { it.id },
-                                ) { message ->
-                                    ChatMessageBubble(
-                                        message = message,
-                                        peerName = peerDisplayName,
-                                    )
+                                ) { item ->
+                                    when (item) {
+                                        is TextMessageItem -> ChatMessageBubble(
+                                            message = item,
+                                            peerName = peerDisplayName,
+                                        )
+
+                                        is AttachmentMessageItem -> AttachmentCardBubble(
+                                            item = item,
+                                            peerName = peerDisplayName,
+                                            canAcceptNewTransfer = !uiState.hasActiveTransfer,
+                                            onAccept = { onAcceptAttachment(item.id) },
+                                            onReject = { onRejectAttachment(item.id) },
+                                            onCancel = { onCancelTransfer(item.id) },
+                                        )
+                                    }
                                 }
                             }
                         }
 
                         ChatComposerBar(
                             draftText = draftMessage,
+                            attachEnabled = !uiState.hasActiveTransfer,
                             onDraftChange = { draftMessage = it },
+                            onPickFileClick = onPickFileClick,
                             onSend = {
                                 val trimmed = draftMessage.trim()
                                 if (trimmed.isNotEmpty()) {
@@ -226,6 +254,14 @@ fun ConnectedSessionScreen(
                 }
             }
         }
+    }
+
+    if (pendingAttachmentPreview != null) {
+        AttachmentPreSendDialog(
+            metadata = pendingAttachmentPreview,
+            onConfirmSend = onConfirmSendAttachment,
+            onDismiss = onDismissAttachmentPreview,
+        )
     }
 
     if (showEndConfirmDialog) {
@@ -352,7 +388,7 @@ private fun SessionHeaderBar(
 
 @Composable
 private fun ChatMessageBubble(
-    message: ChatMessage,
+    message: TextMessageItem,
     peerName: String,
 ) {
     val isLocal = message.sender == MessageSender.LOCAL
@@ -428,12 +464,185 @@ private fun ChatMessageBubble(
 }
 
 @Composable
+private fun AttachmentCardBubble(
+    item: AttachmentMessageItem,
+    peerName: String,
+    canAcceptNewTransfer: Boolean,
+    onAccept: () -> Unit,
+    onReject: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val isLocal = item.sender == MessageSender.LOCAL
+    val senderLabel = if (isLocal) stringResource(R.string.chat_sender_local) else peerName
+    val kindLabel = when (item.metadata.kind) {
+        AttachmentKind.FILE -> "File"
+        AttachmentKind.VOICE_NOTE -> "Voice note"
+        AttachmentKind.PHOTO -> "Foto"
+    }
+    val sizeText = AttachmentFileHelper.formatByteSize(item.metadata.sizeBytes)
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (isLocal) Arrangement.End else Arrangement.Start,
+    ) {
+        Surface(
+            modifier = Modifier.widthIn(max = 320.dp),
+            shape = MaterialTheme.shapes.large,
+            color = if (isLocal) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surface
+            },
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "$kindLabel · $senderLabel",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+
+                Text(
+                    text = item.metadata.fileName,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+
+                Text(
+                    text = "$sizeText · ${item.metadata.mimeType}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                when (item.transferStatus) {
+                    AttachmentTransferStatus.STAGING -> {
+                        Text(
+                            text = stringResource(R.string.attachment_status_staging),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+
+                    AttachmentTransferStatus.WAITING_ACCEPT -> {
+                        Text(
+                            text = stringResource(R.string.attachment_status_waiting_accept),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedButton(
+                            onClick = onCancel,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.heightIn(min = 44.dp),
+                        ) {
+                            Text(text = stringResource(R.string.action_cancel_transfer))
+                        }
+                    }
+
+                    AttachmentTransferStatus.AWAITING_DECISION -> {
+                        Text(
+                            text = stringResource(R.string.attachment_status_incoming_offer),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = onReject,
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp),
+                            ) {
+                                Text(text = stringResource(R.string.action_reject_transfer))
+                            }
+                            Button(
+                                onClick = onAccept,
+                                enabled = canAcceptNewTransfer,
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp),
+                            ) {
+                                Text(text = stringResource(R.string.action_accept_transfer))
+                            }
+                        }
+                    }
+
+                    AttachmentTransferStatus.TRANSFERRING -> {
+                        val total = item.metadata.sizeBytes.coerceAtLeast(1L)
+                        val fraction = (item.bytesTransferred.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                        val percent = (fraction * 100f).toInt()
+                        val transferredText = AttachmentFileHelper.formatByteSize(item.bytesTransferred)
+                        LinearProgressIndicator(
+                            progress = { fraction },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            text = "$transferredText / $sizeText ($percent%)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedButton(
+                            onClick = onCancel,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.heightIn(min = 44.dp),
+                        ) {
+                            Text(text = stringResource(R.string.action_cancel_transfer))
+                        }
+                    }
+
+                    AttachmentTransferStatus.COMPLETED -> {
+                        Text(
+                            text = "${stringResource(R.string.attachment_status_completed)} · ${formatMessageTime(item.timestampMillis)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+
+                    AttachmentTransferStatus.REJECTED -> {
+                        Text(
+                            text = stringResource(R.string.attachment_status_rejected),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    AttachmentTransferStatus.CANCELLED -> {
+                        Text(
+                            text = stringResource(R.string.attachment_status_cancelled),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    AttachmentTransferStatus.FAILED -> {
+                        Text(
+                            text = item.errorReason ?: stringResource(R.string.attachment_status_failed),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ChatComposerBar(
     draftText: String,
+    attachEnabled: Boolean,
     onDraftChange: (String) -> Unit,
+    onPickFileClick: () -> Unit,
     onSend: () -> Unit,
 ) {
     val canSend = draftText.isNotBlank()
+    val attachDescription = stringResource(R.string.action_attach_file)
 
     Row(
         modifier = Modifier
@@ -442,6 +651,20 @@ private fun ChatComposerBar(
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        OutlinedButton(
+            onClick = onPickFileClick,
+            enabled = attachEnabled,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier
+                .heightIn(min = 52.dp)
+                .semantics { contentDescription = attachDescription },
+        ) {
+            Text(
+                text = attachDescription,
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
+
         OutlinedTextField(
             value = draftText,
             onValueChange = onDraftChange,
@@ -474,6 +697,63 @@ private fun ChatComposerBar(
             )
         }
     }
+}
+
+@Composable
+private fun AttachmentPreSendDialog(
+    metadata: AttachmentMetadata,
+    onConfirmSend: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = stringResource(R.string.attachment_preview_title),
+                style = MaterialTheme.typography.titleMedium,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Nama: ${metadata.fileName}",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    text = "Jenis: ${metadata.mimeType}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "Ukuran: ${AttachmentFileHelper.formatByteSize(metadata.sizeBytes)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(R.string.attachment_preview_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirmSend,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(text = stringResource(R.string.action_send))
+            }
+        },
+    )
 }
 
 private fun formatMessageTime(timestampMillis: Long): String {

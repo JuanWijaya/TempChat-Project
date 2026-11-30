@@ -12,10 +12,12 @@ sealed interface CleanupResult {
 }
 
 /**
- * Contract for clearing temporary session storage so session lifecycle logic remains testable.
+ * Contract for clearing temporary session storage and creating session-scoped temp files.
  */
 interface TempStorageCleaner {
     fun cleanupSessionData(): CleanupResult
+    fun createTempAttachmentFile(attachmentId: String, fileName: String, directionPrefix: String): File
+    fun deleteTempFile(path: String?)
 }
 
 /**
@@ -31,6 +33,27 @@ class TempStorageManager(
 
     fun sessionCacheRoot(): File = File(privateCacheDir, SESSION_DIR_NAME)
 
+    override fun createTempAttachmentFile(
+        attachmentId: String,
+        fileName: String,
+        directionPrefix: String,
+    ): File {
+        val root = sessionFilesRoot()
+        if (!root.exists()) {
+            root.mkdirs()
+        }
+        val sanitizedName = sanitizeFileName(fileName)
+        return File(root, "${directionPrefix}_${attachmentId}_$sanitizedName")
+    }
+
+    override fun deleteTempFile(path: String?) {
+        if (path.isNullOrBlank()) return
+        val file = File(path)
+        if (file.exists()) {
+            file.delete()
+        }
+    }
+
     override fun cleanupSessionData(): CleanupResult {
         var failedDeletes = 0
         val targets = listOf(sessionFilesRoot(), sessionCacheRoot())
@@ -44,6 +67,12 @@ class TempStorageManager(
         } else {
             CleanupResult.PartialFailure(failedDeletes)
         }
+    }
+
+    private fun sanitizeFileName(name: String): String {
+        val baseName = name.substringAfterLast('/').substringAfterLast('\\')
+        val cleaned = baseName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
+        return cleaned.ifBlank { "lampiran.bin" }
     }
 
     private fun deleteRecursivelyCountingFailures(file: File): Int {
