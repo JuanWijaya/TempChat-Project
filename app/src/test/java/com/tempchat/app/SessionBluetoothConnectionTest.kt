@@ -7,7 +7,11 @@ import com.tempchat.app.bluetooth.BluetoothController
 import com.tempchat.app.bluetooth.BluetoothDeviceItem
 import com.tempchat.app.bluetooth.BluetoothPermissionHelper
 import com.tempchat.app.bluetooth.BluetoothTransportEvent
+import com.tempchat.app.protocol.PacketType
+import com.tempchat.app.protocol.ProtocolFrame
 import com.tempchat.app.session.ConnectionStatus
+import com.tempchat.app.session.MessageDeliveryStatus
+import com.tempchat.app.session.MessageSender
 import com.tempchat.app.session.SessionManager
 import com.tempchat.app.session.SessionRole
 import com.tempchat.app.storage.CleanupResult
@@ -56,7 +60,7 @@ class SessionBluetoothConnectionTest {
     }
 
     @Test
-    fun hostFlowTransitionsWaitingConnectedAndEndedWithCleanup() {
+    fun hostFlowTransitionsWaitingConnectedAndEndedWithSessionEndSignal() {
         val cleaner = CountingCleaner()
         val controller = FakeBluetoothController()
         val manager = SessionManager(
@@ -73,10 +77,41 @@ class SessionBluetoothConnectionTest {
         assertEquals(ConnectionStatus.CONNECTED, manager.uiState.value.connectionStatus)
         assertEquals("Pixel 9", manager.uiState.value.connectedPeerName)
 
+        manager.sendTextMessage("Halo peer")
+        assertEquals(1, manager.uiState.value.messages.size)
+        assertEquals(MessageSender.LOCAL, manager.uiState.value.messages.first().sender)
+        assertEquals(MessageDeliveryStatus.SENT, manager.uiState.value.messages.first().deliveryStatus)
+        assertEquals(PacketType.TEXT, controller.sentFrames.first().type)
+
         manager.endSession()
         assertEquals(ConnectionStatus.ENDED, manager.uiState.value.connectionStatus)
         assertNull(manager.uiState.value.connectedPeerName)
-        assertTrue(controller.closed)
+        assertTrue(manager.uiState.value.messages.isEmpty())
+        assertTrue(controller.sentSessionEndAndClosed)
+        assertEquals(1, cleaner.cleanCount)
+    }
+
+    @Test
+    fun receivingTextAndPeerSessionEndClearsEphemeralMessages() {
+        val cleaner = CountingCleaner()
+        val controller = FakeBluetoothController()
+        val manager = SessionManager(
+            storageCleaner = cleaner,
+            bluetoothController = controller,
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+
+        manager.startRoleEntry(SessionRole.HOST, hasRequiredPermissions = true)
+        controller.emit(BluetoothTransportEvent.Connected("Galaxy S25"))
+        controller.emit(BluetoothTransportEvent.FrameReceived(ProtocolFrame.text("Pesan masuk")))
+
+        assertEquals(1, manager.uiState.value.messages.size)
+        assertEquals(MessageSender.PEER, manager.uiState.value.messages.first().sender)
+        assertEquals("Pesan masuk", manager.uiState.value.messages.first().text)
+
+        controller.emit(BluetoothTransportEvent.PeerEndedSession)
+        assertEquals(ConnectionStatus.ENDED, manager.uiState.value.connectionStatus)
+        assertTrue(manager.uiState.value.messages.isEmpty())
         assertEquals(1, cleaner.cleanCount)
     }
 
@@ -134,6 +169,8 @@ class SessionBluetoothConnectionTest {
         var bonded: List<BluetoothDeviceItem> = emptyList()
         var hostingStarted = false
         var closed = false
+        var sentSessionEndAndClosed = false
+        val sentFrames = mutableListOf<ProtocolFrame>()
 
         fun emit(event: BluetoothTransportEvent) {
             _events.tryEmit(event)
@@ -150,6 +187,16 @@ class SessionBluetoothConnectionTest {
         override fun stopDiscovery() = Unit
         override fun connectToDevice(device: BluetoothDeviceItem) {
             emit(BluetoothTransportEvent.Connecting(device.name))
+        }
+
+        override suspend fun sendFrame(frame: ProtocolFrame): Boolean {
+            sentFrames += frame
+            return true
+        }
+
+        override suspend fun sendSessionEndAndClose() {
+            sentSessionEndAndClosed = true
+            closed = true
         }
 
         override fun closeSession() {

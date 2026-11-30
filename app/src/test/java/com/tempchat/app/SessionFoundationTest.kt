@@ -4,6 +4,7 @@ import com.tempchat.app.bluetooth.BluetoothAvailability
 import com.tempchat.app.bluetooth.BluetoothController
 import com.tempchat.app.bluetooth.BluetoothDeviceItem
 import com.tempchat.app.bluetooth.BluetoothTransportEvent
+import com.tempchat.app.protocol.ProtocolFrame
 import com.tempchat.app.session.CleanupStatus
 import com.tempchat.app.session.ConnectionStatus
 import com.tempchat.app.session.SessionManager
@@ -74,6 +75,8 @@ class SessionFoundationTest {
         override fun startDiscovery() = Unit
         override fun stopDiscovery() = Unit
         override fun connectToDevice(device: BluetoothDeviceItem) = Unit
+        override suspend fun sendFrame(frame: ProtocolFrame): Boolean = true
+        override suspend fun sendSessionEndAndClose() = Unit
         override fun closeSession() = Unit
     }
 }

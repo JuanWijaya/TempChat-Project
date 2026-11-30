@@ -28,6 +28,25 @@ enum class CleanupStatus {
     FAILED,
 }
 
+enum class MessageSender {
+    LOCAL,
+    PEER,
+}
+
+enum class MessageDeliveryStatus {
+    SENDING,
+    SENT,
+    FAILED,
+}
+
+data class ChatMessage(
+    val id: String,
+    val sender: MessageSender,
+    val text: String,
+    val timestampMillis: Long,
+    val deliveryStatus: MessageDeliveryStatus = MessageDeliveryStatus.SENT,
+)
+
 data class SessionUiState(
     val connectionStatus: ConnectionStatus = ConnectionStatus.IDLE,
     val activeRole: SessionRole = SessionRole.NONE,
@@ -42,5 +61,6 @@ data class SessionUiState(
     val isScanning: Boolean = false,
     val connectingPeerName: String? = null,
     val connectedPeerName: String? = null,
+    val messages: List<ChatMessage> = emptyList(),
     val statusMessage: String? = null,
 )

@@ -1,5 +1,6 @@
 package com.tempchat.app.bluetooth
 
+import com.tempchat.app.protocol.ProtocolFrame
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -12,6 +13,8 @@ sealed interface BluetoothTransportEvent {
     data class DiscoveryUpdated(val devices: List<BluetoothDeviceItem>, val isScanning: Boolean) :
         BluetoothTransportEvent
 
+    data class FrameReceived(val frame: ProtocolFrame) : BluetoothTransportEvent
+    data object PeerEndedSession : BluetoothTransportEvent
     data class Disconnected(val reason: String?) : BluetoothTransportEvent
     data class Error(val message: String) : BluetoothTransportEvent
     data object BluetoothTurnedOff : BluetoothTransportEvent
@@ -29,5 +32,7 @@ interface BluetoothController {
     fun startDiscovery()
     fun stopDiscovery()
     fun connectToDevice(device: BluetoothDeviceItem)
+    suspend fun sendFrame(frame: ProtocolFrame): Boolean
+    suspend fun sendSessionEndAndClose()
     fun closeSession()
 }

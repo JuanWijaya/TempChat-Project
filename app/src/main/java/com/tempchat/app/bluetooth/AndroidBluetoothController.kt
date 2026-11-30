@@ -12,7 +12,12 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import androidx.core.content.ContextCompat
+import com.tempchat.app.protocol.FrameCodec
+import com.tempchat.app.protocol.PacketType
+import com.tempchat.app.protocol.ProtocolFormatException
+import com.tempchat.app.protocol.ProtocolFrame
 import com.tempchat.app.session.SessionRole
+import java.io.BufferedInputStream
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
@@ -26,10 +31,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Isolated Bluetooth Classic RFCOMM implementation.
- * All socket operations run off the UI thread and never log sensitive device addresses.
+ * All socket and framing operations run off the UI thread and never log sensitive device addresses.
  */
 class AndroidBluetoothController(
     private val context: Context,
@@ -37,7 +45,7 @@ class AndroidBluetoothController(
 ) : BluetoothController {
 
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
-    private val _events = MutableSharedFlow<BluetoothTransportEvent>(extraBufferCapacity = 32)
+    private val _events = MutableSharedFlow<BluetoothTransportEvent>(extraBufferCapacity = 64)
     override val events: Flow<BluetoothTransportEvent> = _events.asSharedFlow()
 
     private val bluetoothAdapter: BluetoothAdapter? by lazy {
@@ -46,6 +54,7 @@ class AndroidBluetoothController(
     }
 
     private val sessionGeneration = AtomicLong(0L)
+    private val writeMutex = Mutex()
     private val discoveredMap = LinkedHashMap<String, BluetoothDeviceItem>()
 
     @Volatile
@@ -301,6 +310,37 @@ class AndroidBluetoothController(
         }
     }
 
+    override suspend fun sendFrame(frame: ProtocolFrame): Boolean {
+        return withContext(ioDispatcher) {
+            writeMutex.withLock {
+                val socket = activeSocket ?: return@withLock false
+                if (!socket.isConnected) return@withLock false
+                try {
+                    FrameCodec.writeFrame(socket.outputStream, frame)
+                    true
+                } catch (_: IOException) {
+                    false
+                }
+            }
+        }
+    }
+
+    override suspend fun sendSessionEndAndClose() {
+        withContext(ioDispatcher) {
+            writeMutex.withLock {
+                val socket = activeSocket
+                if (socket != null && socket.isConnected) {
+                    try {
+                        FrameCodec.writeFrame(socket.outputStream, ProtocolFrame.sessionEnd())
+                    } catch (_: IOException) {
+                        // Peer may already be disconnected; continue closing cleanly.
+                    }
+                }
+            }
+            closeSession()
+        }
+    }
+
     override fun closeSession() {
         stopDiscoveryInternal()
         resetTransportAndBumpGeneration()
@@ -308,15 +348,26 @@ class AndroidBluetoothController(
     }
 
     private fun monitorIncomingStream(socket: BluetoothSocket, generation: Long) {
-        val buffer = ByteArray(1024)
+        var peerEndedGracefully = false
+        var disconnectReason: String? = null
         try {
-            val input = socket.inputStream
+            val bufferedInput = BufferedInputStream(socket.inputStream, STREAM_BUFFER_BYTES)
             while (generation == sessionGeneration.get()) {
-                val readCount = input.read(buffer)
-                if (readCount == -1) {
-                    break
+                val frame = FrameCodec.readFrame(bufferedInput) ?: break
+                when (frame.type) {
+                    PacketType.SESSION_END -> {
+                        peerEndedGracefully = true
+                        sessionGeneration.incrementAndGet()
+                        _events.tryEmit(BluetoothTransportEvent.PeerEndedSession)
+                        break
+                    }
+
+                    PacketType.HEARTBEAT -> Unit
+                    else -> _events.tryEmit(BluetoothTransportEvent.FrameReceived(frame))
                 }
             }
+        } catch (_: ProtocolFormatException) {
+            disconnectReason = "Data sesi tidak sesuai protokol sehingga koneksi dihentikan."
         } catch (_: IOException) {
             // Stream closed or connection dropped.
         } finally {
@@ -324,8 +375,8 @@ class AndroidBluetoothController(
             if (activeSocket === socket) {
                 activeSocket = null
             }
-            if (generation == sessionGeneration.get()) {
-                _events.tryEmit(BluetoothTransportEvent.Disconnected(reason = null))
+            if (!peerEndedGracefully && generation == sessionGeneration.get()) {
+                _events.tryEmit(BluetoothTransportEvent.Disconnected(reason = disconnectReason))
             }
         }
     }
@@ -437,6 +488,7 @@ class AndroidBluetoothController(
 
     companion object {
         private const val SERVICE_NAME = "TempChatRFCOMM"
+        private const val STREAM_BUFFER_BYTES = 16 * 1024
         private val SERVICE_UUID: UUID = UUID.fromString("7d4c2a10-8f3b-4c5e-9a1d-2e6b8c4f1001")
     }
 }

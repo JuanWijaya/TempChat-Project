@@ -4,8 +4,11 @@ import com.tempchat.app.bluetooth.BluetoothAvailability
 import com.tempchat.app.bluetooth.BluetoothController
 import com.tempchat.app.bluetooth.BluetoothDeviceItem
 import com.tempchat.app.bluetooth.BluetoothTransportEvent
+import com.tempchat.app.protocol.PacketType
+import com.tempchat.app.protocol.ProtocolFrame
 import com.tempchat.app.storage.CleanupResult
 import com.tempchat.app.storage.TempStorageCleaner
+import java.util.UUID
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,7 +21,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Single lifecycle owner for the active TempChat session, Bluetooth connection state,
- * and temporary storage cleanup.
+ * in-memory ephemeral chat messages, and temporary storage cleanup.
  */
 class SessionManager(
     private val storageCleaner: TempStorageCleaner,
@@ -141,6 +144,54 @@ class SessionManager(
         bluetoothController.connectToDevice(device)
     }
 
+    fun sendTextMessage(rawText: String) {
+        val text = rawText.trim()
+        if (text.isEmpty() || _uiState.value.connectionStatus != ConnectionStatus.CONNECTED) {
+            return
+        }
+        val messageId = UUID.randomUUID().toString()
+        val outgoing = ChatMessage(
+            id = messageId,
+            sender = MessageSender.LOCAL,
+            text = text,
+            timestampMillis = System.currentTimeMillis(),
+            deliveryStatus = MessageDeliveryStatus.SENDING,
+        )
+        _uiState.update { state ->
+            state.copy(
+                messages = state.messages + outgoing,
+                statusMessage = null,
+            )
+        }
+
+        scope.launch {
+            val sent = bluetoothController.sendFrame(ProtocolFrame.text(text))
+            _uiState.update { state ->
+                val updatedMessages = state.messages.map { item ->
+                    if (item.id == messageId) {
+                        item.copy(
+                            deliveryStatus = if (sent) {
+                                MessageDeliveryStatus.SENT
+                            } else {
+                                MessageDeliveryStatus.FAILED
+                            }
+                        )
+                    } else {
+                        item
+                    }
+                }
+                state.copy(
+                    messages = updatedMessages,
+                    statusMessage = if (sent) {
+                        state.statusMessage
+                    } else {
+                        "Pesan gagal dikirim. Periksa apakah koneksi Bluetooth masih tersambung."
+                    },
+                )
+            }
+        }
+    }
+
     fun cancelSetupOrDiscovery() {
         bluetoothController.closeSession()
         _uiState.update {
@@ -152,24 +203,31 @@ class SessionManager(
                 isScanning = false,
                 connectingPeerName = null,
                 connectedPeerName = null,
+                messages = emptyList(),
                 statusMessage = null,
             )
         }
     }
 
     fun endSession() {
-        bluetoothController.closeSession()
-        scope.launch {
-            performCleanup()
-        }
+        val wasConnected = _uiState.value.connectionStatus == ConnectionStatus.CONNECTED
         _uiState.update {
             it.copy(
                 connectionStatus = ConnectionStatus.ENDED,
                 isScanning = false,
                 connectingPeerName = null,
                 connectedPeerName = null,
+                messages = emptyList(),
                 statusMessage = null,
             )
+        }
+        scope.launch {
+            if (wasConnected) {
+                bluetoothController.sendSessionEndAndClose()
+            } else {
+                bluetoothController.closeSession()
+            }
+            performCleanup()
         }
     }
 
@@ -184,6 +242,7 @@ class SessionManager(
                 isScanning = false,
                 connectingPeerName = null,
                 connectedPeerName = null,
+                messages = emptyList(),
                 statusMessage = null,
                 bluetoothDisabledPrompt = false,
                 permissionDeniedPermanently = false,
@@ -234,6 +293,7 @@ class SessionManager(
                         activeRole = SessionRole.HOST,
                         connectionStatus = ConnectionStatus.WAITING,
                         bluetoothDisabledPrompt = false,
+                        messages = emptyList(),
                         statusMessage = null,
                     )
                 }
@@ -249,6 +309,7 @@ class SessionManager(
                         bondedDevices = bonded,
                         discoveredDevices = emptyList(),
                         bluetoothDisabledPrompt = false,
+                        messages = emptyList(),
                         statusMessage = null,
                     )
                 }
@@ -286,6 +347,7 @@ class SessionManager(
                         connectedPeerName = event.peerName,
                         connectingPeerName = null,
                         isScanning = false,
+                        messages = emptyList(),
                         statusMessage = null,
                     )
                 }
@@ -297,6 +359,30 @@ class SessionManager(
                         state.copy(
                             discoveredDevices = event.devices,
                             isScanning = event.isScanning,
+                        )
+                    } else {
+                        state
+                    }
+                }
+            }
+
+            is BluetoothTransportEvent.FrameReceived -> {
+                handleIncomingFrame(event.frame)
+            }
+
+            BluetoothTransportEvent.PeerEndedSession -> {
+                scope.launch { performCleanup() }
+                _uiState.update { state ->
+                    if (state.connectionStatus == ConnectionStatus.CONNECTED ||
+                        state.connectionStatus == ConnectionStatus.ENDED
+                    ) {
+                        state.copy(
+                            connectionStatus = ConnectionStatus.ENDED,
+                            connectedPeerName = null,
+                            connectingPeerName = null,
+                            isScanning = false,
+                            messages = emptyList(),
+                            statusMessage = null,
                         )
                     } else {
                         state
@@ -316,6 +402,7 @@ class SessionManager(
                             connectedPeerName = null,
                             connectingPeerName = null,
                             isScanning = false,
+                            messages = emptyList(),
                             statusMessage = event.reason,
                         )
                     } else {
@@ -352,6 +439,7 @@ class SessionManager(
                             connectedPeerName = null,
                             connectingPeerName = null,
                             isScanning = false,
+                            messages = emptyList(),
                             bluetoothDisabledPrompt = true,
                             statusMessage = "Bluetooth dimatikan. Koneksi sesi terputus.",
                         )
@@ -363,12 +451,35 @@ class SessionManager(
                             activeRole = SessionRole.NONE,
                             isScanning = false,
                             connectingPeerName = null,
+                            messages = emptyList(),
                             bluetoothDisabledPrompt = true,
                             statusMessage = "Bluetooth dimatikan. Aktifkan Bluetooth untuk memulai sesi.",
                         )
                     }
                 }
             }
+        }
+    }
+
+    private fun handleIncomingFrame(frame: ProtocolFrame) {
+        if (_uiState.value.connectionStatus != ConnectionStatus.CONNECTED) return
+        when (frame.type) {
+            PacketType.TEXT -> {
+                val incomingText = frame.payloadAsUtf8()
+                if (incomingText.isEmpty()) return
+                val message = ChatMessage(
+                    id = UUID.randomUUID().toString(),
+                    sender = MessageSender.PEER,
+                    text = incomingText,
+                    timestampMillis = System.currentTimeMillis(),
+                    deliveryStatus = MessageDeliveryStatus.SENT,
+                )
+                _uiState.update { state ->
+                    state.copy(messages = state.messages + message)
+                }
+            }
+
+            else -> Unit
         }
     }
 

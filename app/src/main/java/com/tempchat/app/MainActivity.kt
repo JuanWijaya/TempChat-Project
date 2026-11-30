@@ -108,6 +108,7 @@ class MainActivity : ComponentActivity() {
                     ConnectionStatus.DISCONNECTED,
                     ConnectionStatus.ENDED -> ConnectedSessionScreen(
                         uiState = uiState,
+                        onSendTextClick = { text -> app.sessionManager.sendTextMessage(text) },
                         onEndSessionConfirmed = { app.sessionManager.endSession() },
                         onBackHomeClick = { app.sessionManager.returnToHome() },
                     )
