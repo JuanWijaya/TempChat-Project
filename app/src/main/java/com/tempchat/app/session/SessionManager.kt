@@ -52,6 +52,11 @@ class SessionManager(
 
     private val outgoingTransfers = ConcurrentHashMap<String, OutgoingTransfer>()
     private val incomingOffers = ConcurrentHashMap<String, AttachmentMetadata>()
+    private val outgoingQueueLock = Any()
+    private val outgoingQueue = ArrayDeque<String>()
+
+    @Volatile
+    private var activeOutgoingId: String? = null
 
     @Volatile
     private var activeIncoming: IncomingTransfer? = null
@@ -246,9 +251,9 @@ class SessionManager(
         stageToTempFile: (File) -> Unit,
     ) {
         if (_uiState.value.connectionStatus != ConnectionStatus.CONNECTED) return
-        if (_uiState.value.hasActiveTransfer) {
+        if (_uiState.value.isStagingAttachment) {
             _uiState.update {
-                it.copy(statusMessage = "Tunggu transfer yang sedang berjalan selesai atau batalkan terlebih dahulu.")
+                it.copy(statusMessage = "Sedang menyiapkan lampiran sebelumnya. Coba sesaat lagi.")
             }
             return
         }
@@ -322,9 +327,9 @@ class SessionManager(
 
     fun acceptIncomingAttachment(attachmentId: String) {
         if (_uiState.value.connectionStatus != ConnectionStatus.CONNECTED) return
-        if (activeIncoming != null || _uiState.value.hasActiveTransfer) {
+        if (activeIncoming != null || _uiState.value.hasActiveIncomingTransfer) {
             _uiState.update {
-                it.copy(statusMessage = "Masih ada transfer lain yang aktif. Tunggu atau batalkan terlebih dahulu.")
+                it.copy(statusMessage = "Masih ada transfer masuk lain yang berjalan. Tunggu hingga selesai.")
             }
             return
         }
@@ -381,6 +386,14 @@ class SessionManager(
     }
 
     fun cancelAttachmentTransfer(attachmentId: String) {
+        val wasActiveOutgoing: Boolean
+        synchronized(outgoingQueueLock) {
+            outgoingQueue.remove(attachmentId)
+            wasActiveOutgoing = activeOutgoingId == attachmentId
+            if (wasActiveOutgoing) {
+                activeOutgoingId = null
+            }
+        }
         val outgoing = outgoingTransfers.remove(attachmentId)
         if (outgoing != null) {
             outgoing.job?.cancel()
@@ -395,6 +408,9 @@ class SessionManager(
                 bluetoothController.sendFrame(
                     AttachmentProtocol.encodeDecision(PacketType.TRANSFER_CANCEL, attachmentId)
                 )
+            }
+            if (wasActiveOutgoing) {
+                startNextQueuedOutgoingIfIdle()
             }
             return
         }
@@ -778,6 +794,9 @@ class SessionManager(
 
                 PacketType.ATTACHMENT_REJECT -> {
                     val id = AttachmentProtocol.decodeAttachmentId(frame.payload)
+                    synchronized(outgoingQueueLock) {
+                        outgoingQueue.remove(id)
+                    }
                     val outgoing = outgoingTransfers.remove(id) ?: return
                     outgoing.job?.cancel()
                     storageCleaner.deleteTempFile(outgoing.tempFile.absolutePath)
@@ -815,12 +834,47 @@ class SessionManager(
 
     private fun startOutgoingChunkStream(attachmentId: String) {
         val outgoing = outgoingTransfers[attachmentId] ?: return
-        if (outgoing.job != null) return
+        var shouldStartNow = false
+        synchronized(outgoingQueueLock) {
+            if (activeOutgoingId == attachmentId || outgoingQueue.contains(attachmentId)) {
+                return
+            }
+            if (activeOutgoingId == null) {
+                activeOutgoingId = attachmentId
+                shouldStartNow = true
+            } else {
+                outgoingQueue.addLast(attachmentId)
+            }
+        }
 
         updateAttachmentItem(attachmentId) { current ->
             current.copy(transferStatus = AttachmentTransferStatus.TRANSFERRING, bytesTransferred = 0L)
         }
 
+        if (!shouldStartNow) return
+
+        launchOutgoingStreamJob(attachmentId, outgoing)
+    }
+
+    private fun startNextQueuedOutgoingIfIdle() {
+        var nextEntry: Pair<String, OutgoingTransfer>? = null
+        synchronized(outgoingQueueLock) {
+            if (activeOutgoingId != null) return
+            while (outgoingQueue.isNotEmpty()) {
+                val candidateId = outgoingQueue.removeFirst()
+                val candidate = outgoingTransfers[candidateId]
+                if (candidate != null) {
+                    activeOutgoingId = candidateId
+                    nextEntry = candidateId to candidate
+                    break
+                }
+            }
+        }
+        val entry = nextEntry ?: return
+        launchOutgoingStreamJob(entry.first, entry.second)
+    }
+
+    private fun launchOutgoingStreamJob(attachmentId: String, outgoing: OutgoingTransfer) {
         outgoing.job = scope.launch {
             val buffer = ByteArray(AttachmentProtocol.CHUNK_SIZE_BYTES)
             var sentBytes = 0L
@@ -875,6 +929,18 @@ class SessionManager(
                         transferStatus = AttachmentTransferStatus.FAILED,
                         errorReason = ex.message ?: "Transfer gagal dikirim.",
                     )
+                }
+            } finally {
+                val clearedActive = synchronized(outgoingQueueLock) {
+                    if (activeOutgoingId == attachmentId) {
+                        activeOutgoingId = null
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (clearedActive) {
+                    startNextQueuedOutgoingIfIdle()
                 }
             }
         }
@@ -970,6 +1036,14 @@ class SessionManager(
 
     private fun handleRemoteCancel(attachmentId: String) {
         incomingOffers.remove(attachmentId)
+        val wasActiveOutgoing: Boolean
+        synchronized(outgoingQueueLock) {
+            outgoingQueue.remove(attachmentId)
+            wasActiveOutgoing = activeOutgoingId == attachmentId
+            if (wasActiveOutgoing) {
+                activeOutgoingId = null
+            }
+        }
         val outgoing = outgoingTransfers.remove(attachmentId)
         if (outgoing != null) {
             outgoing.job?.cancel()
@@ -979,6 +1053,9 @@ class SessionManager(
                     transferStatus = AttachmentTransferStatus.CANCELLED,
                     localTempFilePath = null,
                 )
+            }
+            if (wasActiveOutgoing) {
+                startNextQueuedOutgoingIfIdle()
             }
             return
         }
@@ -1023,6 +1100,10 @@ class SessionManager(
 
     private fun abortAllActiveTransfers() {
         incomingOffers.clear()
+        synchronized(outgoingQueueLock) {
+            outgoingQueue.clear()
+            activeOutgoingId = null
+        }
         val outgoingIds = outgoingTransfers.keys.toList()
         for (id in outgoingIds) {
             val transfer = outgoingTransfers.remove(id) ?: continue

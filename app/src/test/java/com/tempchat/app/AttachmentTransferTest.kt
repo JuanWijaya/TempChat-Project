@@ -355,6 +355,49 @@ class AttachmentTransferTest {
         }
     }
 
+    @Test
+    fun multipleOffersCanBeSentWithoutWaitingAndMutualOffersDoNotDeadlock() {
+        val sandbox = Files.createTempDirectory("tempchat_multi_offer_test").toFile()
+        try {
+            val storage = TempStorageManager(File(sandbox, "files"), File(sandbox, "cache"))
+            val controller = RecordingBluetoothController()
+            val manager = SessionManager(storage, controller, Dispatchers.Unconfined)
+
+            manager.startRoleEntry(SessionRole.HOST, hasRequiredPermissions = true)
+            controller.emit(BluetoothTransportEvent.Connected("Peer"))
+
+            val bytes1 = ByteArray(1_024) { 1 }
+            val bytes2 = ByteArray(2_048) { 2 }
+            val offer1 = AttachmentMetadata("m-1", "satu.txt", "text/plain", bytes1.size.toLong(), AttachmentKind.FILE)
+            val offer2 = AttachmentMetadata("m-2", "dua.jpg", "image/jpeg", bytes2.size.toLong(), AttachmentKind.PHOTO)
+
+            // Send second offer even though first offer is still WAITING_ACCEPT.
+            manager.sendAttachment(offer1) { it.writeBytes(bytes1) }
+            manager.sendAttachment(offer2) { it.writeBytes(bytes2) }
+
+            val items = manager.uiState.value.timelineItems.filterIsInstance<AttachmentMessageItem>()
+            assertEquals(2, items.size)
+            assertTrue(items.all { it.transferStatus == AttachmentTransferStatus.WAITING_ACCEPT })
+            assertEquals(listOf(PacketType.ATTACHMENT_OFFER, PacketType.ATTACHMENT_OFFER), controller.sentFrames.map { it.type })
+
+            // Having pending WAITING_ACCEPT outgoing offers must NOT block accepting an incoming offer.
+            val peerOffer = AttachmentMetadata("p-1", "balasan.txt", "text/plain", 512L, AttachmentKind.FILE)
+            controller.emit(BluetoothTransportEvent.FrameReceived(AttachmentProtocol.encodeOffer(peerOffer)))
+            manager.acceptIncomingAttachment("p-1")
+            assertEquals(PacketType.ATTACHMENT_ACCEPT, controller.sentFrames.last().type)
+
+            // Receiver accepts both outgoing offers -> both complete cleanly.
+            controller.emit(BluetoothTransportEvent.FrameReceived(AttachmentProtocol.encodeDecision(PacketType.ATTACHMENT_ACCEPT, "m-2")))
+            controller.emit(BluetoothTransportEvent.FrameReceived(AttachmentProtocol.encodeDecision(PacketType.ATTACHMENT_ACCEPT, "m-1")))
+
+            val updated = manager.uiState.value.timelineItems.filterIsInstance<AttachmentMessageItem>()
+            assertEquals(AttachmentTransferStatus.COMPLETED, updated.first { it.id == "m-1" }.transferStatus)
+            assertEquals(AttachmentTransferStatus.COMPLETED, updated.first { it.id == "m-2" }.transferStatus)
+        } finally {
+            sandbox.deleteRecursively()
+        }
+    }
+
     private class RecordingBluetoothController : BluetoothController {
         private val _events = MutableSharedFlow<BluetoothTransportEvent>(extraBufferCapacity = 32)
         override val events: Flow<BluetoothTransportEvent> = _events

@@ -103,16 +103,15 @@ data class SessionUiState(
     val timelineItems: List<SessionTimelineItem> = emptyList(),
     val statusMessage: String? = null,
 ) {
-    val hasActiveTransfer: Boolean
+    val isStagingAttachment: Boolean
         get() = timelineItems.any { item ->
-            item is AttachmentMessageItem && item.transferStatus in ACTIVE_TRANSFER_STATES
+            item is AttachmentMessageItem && item.transferStatus == AttachmentTransferStatus.STAGING
         }
 
-    companion object {
-        private val ACTIVE_TRANSFER_STATES = setOf(
-            AttachmentTransferStatus.STAGING,
-            AttachmentTransferStatus.WAITING_ACCEPT,
-            AttachmentTransferStatus.TRANSFERRING,
-        )
-    }
+    val hasActiveIncomingTransfer: Boolean
+        get() = timelineItems.any { item ->
+            item is AttachmentMessageItem &&
+                item.sender == MessageSender.PEER &&
+                item.transferStatus == AttachmentTransferStatus.TRANSFERRING
+        }
 }

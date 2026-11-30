@@ -259,7 +259,7 @@ fun ConnectedSessionScreen(
                                         is AttachmentMessageItem -> AttachmentCardBubble(
                                             item = item,
                                             peerName = peerDisplayName,
-                                            canAcceptNewTransfer = !uiState.hasActiveTransfer,
+                                            canAcceptNewTransfer = !uiState.hasActiveIncomingTransfer,
                                             playbackState = playbackState,
                                             onToggleVoicePlay = { path ->
                                                 onToggleVoicePlayClick(
@@ -291,7 +291,7 @@ fun ConnectedSessionScreen(
                         } else {
                             ChatComposerBar(
                                 draftText = draftMessage,
-                                mediaAttachEnabled = !uiState.hasActiveTransfer && pendingVoiceNotePreview == null,
+                                mediaAttachEnabled = !uiState.isStagingAttachment && pendingVoiceNotePreview == null,
                                 onDraftChange = { draftMessage = it },
                                 onPickFileClick = onPickFileClick,
                                 onRecordVoiceNoteClick = onStartVoiceRecordClick,
