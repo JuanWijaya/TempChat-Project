@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TempChat</string>
+    <string name="home_subtitle">Obrolan sementara satu lawan satu melalui Bluetooth tanpa internet.</string>
+    <string name="action_create_session">Buat sesi</string>
+    <string name="action_join_session">Gabung sesi</string>
+    <string name="action_retry_cleanup">Bersihkan ulang sisa data</string>
+    <string name="action_close">Tutup</string>
+    <string name="status_label">Status sesi</string>
+    <string name="status_idle">Siap memulai sesi baru</string>
+    <string name="status_cleaning">Memeriksa sisa data sementara...</string>
+    <string name="status_cleanup_ok">Tidak ada sisa sesi sebelumnya.</string>
+    <string name="status_cleanup_failed">Sebagian berkas sementara gagal dihapus. Coba bersihkan ulang atau mulai ulang aplikasi.</string>
+    <string name="boundary_title">Batasan penyimpanan sementara</string>
+    <string name="boundary_body">Pesan, rekaman suara, foto, dan file sesi hanya disimpan sementara di TempChat dan dibuang saat sesi berakhir. Salinan yang Anda simpan ke perangkat melalui pemilih dokumen tetap ada setelah sesi selesai. Status pairing Bluetooth tetap dikelola oleh sistem Android.</string>
+    <string name="phase1_dialog_title_create">Buat sesi (Tahap 1)</string>
+    <string name="phase1_dialog_title_join">Gabung sesi (Tahap 1)</string>
+    <string name="phase1_dialog_body">Kerangka sesi untuk peran %1$s sudah siap di SessionManager. Penemuan perangkat, permintaan izin Bluetooth, dan koneksi RFCOMM dua arah akan diaktifkan pada Tahap 2.</string>
+    <string name="role_host">Pembuat sesi</string>
+    <string name="role_participant">Peserta</string>
+</resources>
