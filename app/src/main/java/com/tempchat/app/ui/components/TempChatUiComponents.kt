@@ -752,6 +752,47 @@ fun MoonGlyph(color: Color, modifier: Modifier = Modifier) {
     }
 }
 
+@Composable
+fun GroupGlyph(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.size(22.dp)) {
+        val w = size.width
+        val h = size.height
+        val stroke = 1.8.dp.toPx()
+        // Primary front user head + shoulders
+        drawCircle(
+            color = color,
+            radius = w * 0.14f,
+            center = Offset(w * 0.38f, h * 0.34f),
+            style = Stroke(width = stroke),
+        )
+        val frontBody = Path().apply {
+            moveTo(w * 0.14f, h * 0.80f)
+            cubicTo(w * 0.14f, h * 0.58f, w * 0.62f, h * 0.58f, w * 0.62f, h * 0.80f)
+        }
+        drawPath(
+            path = frontBody,
+            color = color,
+            style = Stroke(width = stroke, cap = StrokeCap.Round),
+        )
+        // Secondary user head + shoulder arc
+        drawCircle(
+            color = color,
+            radius = w * 0.11f,
+            center = Offset(w * 0.68f, h * 0.38f),
+            style = Stroke(width = stroke),
+        )
+        val backBody = Path().apply {
+            moveTo(w * 0.62f, h * 0.58f)
+            cubicTo(w * 0.78f, h * 0.58f, w * 0.88f, h * 0.66f, w * 0.88f, h * 0.80f)
+        }
+        drawPath(
+            path = backBody,
+            color = color,
+            style = Stroke(width = stroke, cap = StrokeCap.Round),
+        )
+    }
+}
+
 private val WAVEFORM_WEIGHTS = floatArrayOf(
     0.26f, 0.42f, 0.65f, 0.88f, 0.52f, 0.94f,
     0.72f, 0.38f, 0.80f, 0.96f, 0.60f, 0.44f,

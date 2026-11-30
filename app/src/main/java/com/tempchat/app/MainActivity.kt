@@ -44,6 +44,7 @@ import com.tempchat.app.media.VoiceRecordingStopResult
 import com.tempchat.app.protocol.AttachmentKind
 import com.tempchat.app.protocol.AttachmentMetadata
 import com.tempchat.app.session.ConnectionStatus
+import com.tempchat.app.session.SessionMode
 import com.tempchat.app.session.SessionRole
 import com.tempchat.app.transfer.AttachmentFileHelper
 import com.tempchat.app.transfer.PreparedAttachmentResult
@@ -80,6 +81,7 @@ class MainActivity : ComponentActivity() {
     private var showSessionHub by mutableStateOf(false)
     private var isDarkTheme by mutableStateOf(false)
     private var showManualContactDialog by mutableStateOf(false)
+    private var groupDisplayName by mutableStateOf(android.os.Build.MODEL.orEmpty())
 
     private data class PendingOutgoingFile(
         val metadata: AttachmentMetadata,
@@ -265,10 +267,14 @@ class MainActivity : ComponentActivity() {
                             HomeScreen(
                                 uiState = uiState,
                                 isDarkTheme = isDarkTheme,
+                                displayName = groupDisplayName,
+                                onDisplayNameChange = { groupDisplayName = it },
                                 onToggleTheme = { toggleAppTheme() },
                                 onBackToLandingClick = { showSessionHub = false },
-                                onCreateSessionClick = { launchRoleStart(SessionRole.HOST) },
-                                onJoinSessionClick = { launchRoleStart(SessionRole.PARTICIPANT) },
+                                onCreateSessionClick = { launchRoleStart(SessionRole.HOST, SessionMode.ONE_TO_ONE) },
+                                onJoinSessionClick = { launchRoleStart(SessionRole.PARTICIPANT, SessionMode.ONE_TO_ONE) },
+                                onCreateGroupSessionClick = { launchRoleStart(SessionRole.HOST, SessionMode.GROUP) },
+                                onJoinGroupSessionClick = { launchRoleStart(SessionRole.PARTICIPANT, SessionMode.GROUP) },
                                 onRetryCleanupClick = { app.sessionManager.runStartupCleanup() },
                                 onConfirmPermissionRationale = { role ->
                                     app.sessionManager.clearPendingPermissionPrompt()
@@ -289,6 +295,7 @@ class MainActivity : ComponentActivity() {
                     ConnectionStatus.CONNECTING -> SessionSetupScreen(
                         uiState = uiState,
                         onMakeDiscoverableClick = { requestDiscoverable() },
+                        onEnterGroupRoomClick = { app.sessionManager.enterGroupRoomAsHost() },
                         onStartScanClick = { app.sessionManager.startDeviceDiscovery() },
                         onStopScanClick = { app.sessionManager.stopDeviceDiscovery() },
                         onDeviceClick = { device -> app.sessionManager.connectToDevice(device) },
@@ -364,8 +371,7 @@ class MainActivity : ComponentActivity() {
                                 onPickAudioClick = { openAudioLauncher.launch("audio/*") },
                                 onPickDocumentClick = { openDocumentLauncher.launch(arrayOf("*/*")) },
                                 onSendTextClick = { text -> app.sessionManager.sendTextMessage(text) },
-                                onAcceptAttachment = { id -> app.sessionManager.acceptIncomingAttachment(id) },
-                                onRejectAttachment = { id -> app.sessionManager.rejectIncomingAttachment(id) },
+                                onDownloadAttachment = { id -> app.sessionManager.downloadAttachment(id) },
                                 onCancelTransfer = { id -> app.sessionManager.cancelAttachmentTransfer(id) },
                                 onSaveAttachmentToDevice = { item ->
                                     pendingSaveAttachmentId = item.id
@@ -605,9 +611,14 @@ class MainActivity : ComponentActivity() {
         pendingOutgoingFile = null
     }
 
-    private fun launchRoleStart(role: SessionRole) {
+    private fun launchRoleStart(role: SessionRole, mode: SessionMode) {
         val hasPermissions = BluetoothPermissionHelper.hasAllPermissions(this, role)
-        app.sessionManager.startRoleEntry(role = role, hasRequiredPermissions = hasPermissions)
+        app.sessionManager.startRoleEntry(
+            role = role,
+            hasRequiredPermissions = hasPermissions,
+            mode = mode,
+            displayName = groupDisplayName,
+        )
     }
 
     private fun requestBluetoothPermissions(role: SessionRole) {

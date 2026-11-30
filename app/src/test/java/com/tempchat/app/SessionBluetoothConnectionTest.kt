@@ -187,14 +187,14 @@ class SessionBluetoothConnectionTest {
 
         override fun checkAvailability(): BluetoothAvailability = availability
         override fun getBondedDevices(): List<BluetoothDeviceItem> = bonded
-        override fun startHosting() {
+        override fun startHosting(isGroup: Boolean) {
             hostingStarted = true
             emit(BluetoothTransportEvent.WaitingForPeer)
         }
 
         override fun startDiscovery() = Unit
         override fun stopDiscovery() = Unit
-        override fun connectToDevice(device: BluetoothDeviceItem) {
+        override fun connectToDevice(device: BluetoothDeviceItem, isGroup: Boolean) {
             emit(BluetoothTransportEvent.Connecting(device.name))
         }
 

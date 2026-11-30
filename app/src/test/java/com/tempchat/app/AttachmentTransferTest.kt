@@ -122,9 +122,9 @@ class AttachmentTransferTest {
 
             controller.emit(BluetoothTransportEvent.FrameReceived(AttachmentProtocol.encodeOffer(meta)))
             val offeredItem = manager.uiState.value.timelineItems.single() as AttachmentMessageItem
-            assertEquals(AttachmentTransferStatus.AWAITING_DECISION, offeredItem.transferStatus)
+            assertEquals(AttachmentTransferStatus.READY_TO_DOWNLOAD, offeredItem.transferStatus)
 
-            manager.acceptIncomingAttachment("att-in-1")
+            manager.downloadAttachment("att-in-1")
             assertEquals(PacketType.ATTACHMENT_ACCEPT, controller.sentFrames.last().type)
 
             val chunk0 = expectedData.copyOfRange(0, 16_384)
@@ -153,7 +153,7 @@ class AttachmentTransferTest {
             // Cancelling a separate incoming transfer deletes partial temp file.
             val meta2 = meta.copy(id = "att-in-2", sizeBytes = 5_000L)
             controller.emit(BluetoothTransportEvent.FrameReceived(AttachmentProtocol.encodeOffer(meta2)))
-            manager.acceptIncomingAttachment("att-in-2")
+            manager.downloadAttachment("att-in-2")
             controller.emit(
                 BluetoothTransportEvent.FrameReceived(
                     AttachmentProtocol.encodeChunk(TransferChunk("att-in-2", 0, ByteArray(1_000)))
@@ -224,7 +224,8 @@ class AttachmentTransferTest {
             assertEquals("01:05", VoiceNoteRecorder.formatDuration(65_000L))
 
             controller.emit(BluetoothTransportEvent.FrameReceived(AttachmentProtocol.encodeOffer(vnMeta)))
-            manager.acceptIncomingAttachment("vn-1")
+            // Model 1 auto-transfers voice notes into temp storage without requiring manual accept.
+            assertEquals(PacketType.ATTACHMENT_ACCEPT, controller.sentFrames.last().type)
             controller.emit(
                 BluetoothTransportEvent.FrameReceived(
                     AttachmentProtocol.encodeChunk(TransferChunk("vn-1", 0, audioBytes))
@@ -319,7 +320,8 @@ class AttachmentTransferTest {
             )
 
             controller.emit(BluetoothTransportEvent.FrameReceived(AttachmentProtocol.encodeOffer(meta)))
-            manager.acceptIncomingAttachment("exp-1")
+            // Model 1 auto-transfers lightweight photos (<= 2 MB) into temp storage.
+            assertEquals(PacketType.ATTACHMENT_ACCEPT, controller.sentFrames.last().type)
             controller.emit(
                 BluetoothTransportEvent.FrameReceived(
                     AttachmentProtocol.encodeChunk(TransferChunk("exp-1", 0, content))
@@ -380,10 +382,10 @@ class AttachmentTransferTest {
             assertTrue(items.all { it.transferStatus == AttachmentTransferStatus.WAITING_ACCEPT })
             assertEquals(listOf(PacketType.ATTACHMENT_OFFER, PacketType.ATTACHMENT_OFFER), controller.sentFrames.map { it.type })
 
-            // Having pending WAITING_ACCEPT outgoing offers must NOT block accepting an incoming offer.
+            // Having pending WAITING_ACCEPT outgoing offers must NOT block downloading an incoming offer.
             val peerOffer = AttachmentMetadata("p-1", "balasan.txt", "text/plain", 512L, AttachmentKind.FILE)
             controller.emit(BluetoothTransportEvent.FrameReceived(AttachmentProtocol.encodeOffer(peerOffer)))
-            manager.acceptIncomingAttachment("p-1")
+            manager.downloadAttachment("p-1")
             assertEquals(PacketType.ATTACHMENT_ACCEPT, controller.sentFrames.last().type)
 
             // Receiver accepts both outgoing offers -> both complete cleanly.
@@ -409,10 +411,10 @@ class AttachmentTransferTest {
 
         override fun checkAvailability(): BluetoothAvailability = BluetoothAvailability.READY
         override fun getBondedDevices(): List<BluetoothDeviceItem> = emptyList()
-        override fun startHosting() = Unit
+        override fun startHosting(isGroup: Boolean) = Unit
         override fun startDiscovery() = Unit
         override fun stopDiscovery() = Unit
-        override fun connectToDevice(device: BluetoothDeviceItem) = Unit
+        override fun connectToDevice(device: BluetoothDeviceItem, isGroup: Boolean) = Unit
         override suspend fun sendFrame(frame: ProtocolFrame): Boolean {
             sentFrames += frame
             return true

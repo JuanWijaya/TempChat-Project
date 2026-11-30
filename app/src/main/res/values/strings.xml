@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">TempChat</string>
-    <string name="home_subtitle">Obrolan sementara satu lawan satu melalui Bluetooth tanpa internet.</string>
+    <string name="home_subtitle">Obrolan sementara 1-on-1 maupun grup melalui Bluetooth tanpa internet.</string>
 
-    <string name="landing_badge">Bluetooth 1-on-1</string>
+    <string name="landing_badge">Bluetooth Offline</string>
     <string name="action_toggle_theme_dark">Aktifkan mode gelap</string>
     <string name="action_toggle_theme_light">Aktifkan mode terang</string>
     <string name="landing_primary_card_title">Mulai sesi pribadi</string>
@@ -15,13 +15,25 @@
     <string name="action_start_chat">Mulai Chat</string>
 
     <string name="session_hub_title">Mulai Sesi</string>
-    <string name="session_hub_headline">Pilih peran perangkat</string>
-    <string name="session_hub_subtitle">Satu perangkat membuat sesi, perangkat lain bergabung lewat Bluetooth.</string>
+    <string name="session_hub_headline">Pilih mode &amp; peran perangkat</string>
+    <string name="session_hub_subtitle">Pilih obrolan 1-on-1 atau buat sesi grup hingga 5 peserta lewat Bluetooth.</string>
+    <string name="session_section_one_to_one">Obrolan 1-on-1</string>
+    <string name="session_section_group">Obrolan Grup (Bluetooth)</string>
+    <string name="group_display_name_label">Nama tampilan di grup</string>
+    <string name="group_display_name_hint">Contoh: Budi / Samsung A54</string>
     <string name="role_host_description">Tunggu rekan Anda terhubung langsung ke ponsel ini.</string>
     <string name="role_participant_description">Pindai atau pilih ponsel Pembuat sesi di sekitar Anda.</string>
+    <string name="role_group_host_description">Jadi Host untuk menampung hingga 5 peserta dalam satu ruang chat grup.</string>
+    <string name="role_group_participant_description">Pindai dan bergabung ke ruang chat grup yang dibuka Host.</string>
 
     <string name="action_create_session">Buat sesi</string>
     <string name="action_join_session">Gabung sesi</string>
+    <string name="action_create_group_session">Buat sesi grup</string>
+    <string name="action_join_group_session">Gabung sesi grup</string>
+    <string name="action_enter_group_room">Masuk Ruang Chat Grup</string>
+    <string name="action_leave_group">Keluar</string>
+    <string name="action_dissolve_group">Bubarkan</string>
+    <string name="action_download_attachment">Unduh</string>
     <string name="action_retry_cleanup">Bersihkan ulang sisa data</string>
     <string name="action_close">Tutup</string>
     <string name="action_cancel">Batal</string>
@@ -94,7 +106,15 @@
     <string name="photo_unreadable">Foto sementara tidak dapat ditampilkan.</string>
 
     <string name="host_waiting_title">Menunggu peserta</string>
+    <string name="host_group_waiting_title">Menyiapkan grup</string>
     <string name="host_waiting_body">Pastikan Bluetooth aktif dan tekan tombol di bawah bila perangkat lawan belum menemukan ponsel ini. Minta rekan Anda memilih Gabung sesi di TempChat.</string>
+    <string name="host_group_waiting_body">Aktifkan visibilitas Bluetooth dan minta anggota grup memilih Gabung sesi grup di TempChat. Anda dapat masuk ke ruang chat setelah minimal 1 peserta bergabung.</string>
+    <string name="group_members_joined_title">Peserta terhubung (%1$d/%2$d)</string>
+    <string name="group_members_waiting_empty">Belum ada peserta yang bergabung.</string>
+    <string name="group_members_dialog_title">Anggota Grup (%1$d)</string>
+    <string name="group_host_badge">Host</string>
+    <string name="group_you_badge">Anda</string>
+    <string name="group_join_picker_title">Pilih Host Grup</string>
 
     <string name="join_picker_title">Pilih perangkat</string>
     <string name="join_paired_section">Perangkat tersimpan (ter-pairing)</string>
@@ -104,7 +124,8 @@
     <string name="join_connecting_to">Menghubungkan ke %1$s...</string>
 
     <string name="chat_empty_title">Sesi tersambung dengan %1$s</string>
-    <string name="chat_empty_body">Belum ada pesan. Kirim teks, ketuk + untuk file atau foto kamera, atau ketuk mikrofon untuk merekam voice note.</string>
+    <string name="chat_empty_group_title">Ruang chat grup aktif (%1$d anggota)</string>
+    <string name="chat_empty_body">Belum ada pesan. Kirim teks, ketuk + untuk lampiran, kamera untuk foto, atau mikrofon untuk merekam voice note.</string>
     <string name="chat_input_placeholder">Tulis pesan sementara...</string>
     <string name="chat_sender_local">Anda</string>
     <string name="chat_status_sending">Mengirim...</string>
@@ -115,11 +136,12 @@
     <string name="vn_preview_note">Rekaman suara hanya dikirim setelah Anda menekan Kirim.</string>
 
     <string name="attachment_preview_title">Pratinjau lampiran</string>
-    <string name="attachment_preview_note">Lampiran baru akan ditransfer setelah penerima menekan Terima.</string>
+    <string name="attachment_preview_note">VN dan foto ringan (≤ 2 MB) langsung dipratinjau di chat penerima; file lebih besar menampilkan tombol Unduh.</string>
     <string name="attachment_status_staging">Menyiapkan lampiran...</string>
-    <string name="attachment_status_waiting_accept">Menunggu persetujuan penerima...</string>
-    <string name="attachment_status_incoming_offer">Permintaan kirim lampiran masuk</string>
-    <string name="attachment_status_completed">Transfer selesai</string>
+    <string name="attachment_status_waiting_accept">Menunggu penerima mengunduh...</string>
+    <string name="attachment_status_ready_download">Siap diunduh ke pratinjau chat</string>
+    <string name="attachment_status_queued_download">Menunggu antrean unduh...</string>
+    <string name="attachment_status_completed">Siap dipratinjau</string>
     <string name="attachment_status_rejected">Transfer ditolak</string>
     <string name="attachment_status_cancelled">Transfer dibatalkan</string>
     <string name="attachment_status_failed">Transfer gagal</string>
@@ -131,6 +153,10 @@
     <string name="ended_notice">Sesi telah berakhir. Pesan dan data sementara TempChat sudah dibersihkan.</string>
     <string name="end_session_confirm_title">Akhiri sesi?</string>
     <string name="end_session_confirm_body">Perangkat lawan akan diberi tahu bahwa sesi berakhir, pesan serta lampiran sementara dihapus, dan koneksi Bluetooth ditutup.</string>
+    <string name="leave_group_confirm_title">Keluar dari grup?</string>
+    <string name="leave_group_confirm_body">Pesan dan file sementara Anda akan dibersihkan dan koneksi Anda ke grup ditutup. Anggota grup lainnya tetap terhubung.</string>
+    <string name="dissolve_group_confirm_title">Bubarkan grup?</string>
+    <string name="dissolve_group_confirm_body">Seluruh anggota grup akan diberi tahu bahwa sesi berakhir, seluruh data sementara dihapus, dan semua koneksi ditutup.</string>
 
     <string name="category_gallery">Galeri</string>
     <string name="category_camera">Kamera</string>

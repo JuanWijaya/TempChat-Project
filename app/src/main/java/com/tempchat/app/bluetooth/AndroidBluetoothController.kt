@@ -13,6 +13,7 @@ import android.content.IntentFilter
 import android.os.Build
 import androidx.core.content.ContextCompat
 import com.tempchat.app.protocol.FrameCodec
+import com.tempchat.app.protocol.GroupProtocol
 import com.tempchat.app.protocol.PacketType
 import com.tempchat.app.protocol.ProtocolFormatException
 import com.tempchat.app.protocol.ProtocolFrame
@@ -20,6 +21,8 @@ import com.tempchat.app.session.SessionRole
 import java.io.BufferedInputStream
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -36,16 +39,23 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * Isolated Bluetooth Classic RFCOMM implementation.
- * All socket and framing operations run off the UI thread and never log sensitive device addresses.
+ * Isolated Bluetooth Classic RFCOMM implementation supporting both 1-on-1 connections
+ * and star-topology Group sessions (Host server accepting up to [MAX_GROUP_PARTICIPANTS]).
  */
 class AndroidBluetoothController(
     private val context: Context,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : BluetoothController {
 
+    private data class PeerConnection(
+        val id: String,
+        val name: String,
+        val socket: BluetoothSocket,
+        val writeMutex: Mutex = Mutex(),
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
-    private val _events = MutableSharedFlow<BluetoothTransportEvent>(extraBufferCapacity = 64)
+    private val _events = MutableSharedFlow<BluetoothTransportEvent>(extraBufferCapacity = 128)
     override val events: Flow<BluetoothTransportEvent> = _events.asSharedFlow()
 
     private val bluetoothAdapter: BluetoothAdapter? by lazy {
@@ -54,8 +64,13 @@ class AndroidBluetoothController(
     }
 
     private val sessionGeneration = AtomicLong(0L)
+    private val peerCounter = AtomicInteger(0)
     private val writeMutex = Mutex()
     private val discoveredMap = LinkedHashMap<String, BluetoothDeviceItem>()
+    private val groupPeers = ConcurrentHashMap<String, PeerConnection>()
+
+    @Volatile
+    private var isGroupHostMode: Boolean = false
 
     @Volatile
     private var serverSocket: BluetoothServerSocket? = null
@@ -74,6 +89,21 @@ class AndroidBluetoothController(
         } else {
             BluetoothAvailability.DISABLED
         }
+    }
+
+    @SuppressLint("MissingPermission")
+    override fun getLocalDeviceName(): String {
+        val adapterName = try {
+            if (BluetoothPermissionHelper.hasAllPermissions(context, SessionRole.HOST)) {
+                bluetoothAdapter?.name
+            } else {
+                null
+            }
+        } catch (_: SecurityException) {
+            null
+        }
+        if (!adapterName.isNullOrBlank()) return adapterName
+        return Build.MODEL?.takeIf { it.isNotBlank() } ?: "Perangkat Bluetooth"
     }
 
     @SuppressLint("MissingPermission")
@@ -98,7 +128,7 @@ class AndroidBluetoothController(
     }
 
     @SuppressLint("MissingPermission")
-    override fun startHosting() {
+    override fun startHosting(isGroup: Boolean) {
         val adapter = bluetoothAdapter ?: run {
             _events.tryEmit(BluetoothTransportEvent.Error("Perangkat ini tidak mendukung Bluetooth."))
             return
@@ -109,28 +139,55 @@ class AndroidBluetoothController(
         }
 
         val generation = resetTransportAndBumpGeneration()
+        isGroupHostMode = isGroup
         ensureAdapterStateReceiver()
 
         connectionJob = scope.launch {
             var localServer: BluetoothServerSocket? = null
             try {
-                localServer = adapter.listenUsingRfcommWithServiceRecord(SERVICE_NAME, SERVICE_UUID)
+                val serviceName = if (isGroup) GROUP_SERVICE_NAME else SERVICE_NAME
+                val serviceUuid = if (isGroup) GROUP_SERVICE_UUID else SERVICE_UUID
+                localServer = adapter.listenUsingRfcommWithServiceRecord(serviceName, serviceUuid)
                 serverSocket = localServer
                 _events.tryEmit(BluetoothTransportEvent.WaitingForPeer)
 
-                val accepted = localServer.accept()
-                closeQuietly(localServer)
-                serverSocket = null
+                if (!isGroup) {
+                    val accepted = localServer.accept()
+                    closeQuietly(localServer)
+                    serverSocket = null
 
-                if (generation != sessionGeneration.get()) {
-                    closeQuietly(accepted)
-                    return@launch
+                    if (generation != sessionGeneration.get()) {
+                        closeQuietly(accepted)
+                        return@launch
+                    }
+
+                    activeSocket = accepted
+                    val peerName = friendlyDeviceName(accepted.remoteDevice)
+                    _events.tryEmit(BluetoothTransportEvent.Connected(peerName))
+                    monitorIncomingStream(accepted, generation, DEFAULT_PEER_ID)
+                } else {
+                    while (generation == sessionGeneration.get()) {
+                        val accepted = localServer.accept()
+                        if (generation != sessionGeneration.get()) {
+                            closeQuietly(accepted)
+                            break
+                        }
+                        if (groupPeers.size >= MAX_GROUP_PARTICIPANTS) {
+                            closeQuietly(accepted)
+                            continue
+                        }
+                        val peerId = "peer-${peerCounter.incrementAndGet()}"
+                        val peerName = friendlyDeviceName(accepted.remoteDevice)
+                        val conn = PeerConnection(id = peerId, name = peerName, socket = accepted)
+                        groupPeers[peerId] = conn
+                        _events.tryEmit(BluetoothTransportEvent.PeerJoined(peerId = peerId, peerName = peerName))
+                        scope.launch {
+                            monitorGroupHostPeerStream(conn, generation)
+                        }
+                    }
+                    closeQuietly(localServer)
+                    serverSocket = null
                 }
-
-                activeSocket = accepted
-                val peerName = friendlyDeviceName(accepted.remoteDevice)
-                _events.tryEmit(BluetoothTransportEvent.Connected(peerName))
-                monitorIncomingStream(accepted, generation)
             } catch (cancelled: CancellationException) {
                 closeQuietly(localServer)
                 throw cancelled
@@ -250,7 +307,7 @@ class AndroidBluetoothController(
     }
 
     @SuppressLint("MissingPermission")
-    override fun connectToDevice(device: BluetoothDeviceItem) {
+    override fun connectToDevice(device: BluetoothDeviceItem, isGroup: Boolean) {
         val adapter = bluetoothAdapter ?: run {
             _events.tryEmit(BluetoothTransportEvent.Error("Perangkat ini tidak mendukung Bluetooth."))
             return
@@ -262,6 +319,7 @@ class AndroidBluetoothController(
 
         stopDiscovery()
         val generation = resetTransportAndBumpGeneration()
+        isGroupHostMode = false
         ensureAdapterStateReceiver()
         _events.tryEmit(BluetoothTransportEvent.Connecting(device.name))
 
@@ -277,7 +335,8 @@ class AndroidBluetoothController(
                 }
 
                 val remote = adapter.getRemoteDevice(device.address)
-                localSocket = remote.createRfcommSocketToServiceRecord(SERVICE_UUID)
+                val targetUuid = if (isGroup) GROUP_SERVICE_UUID else SERVICE_UUID
+                localSocket = remote.createRfcommSocketToServiceRecord(targetUuid)
                 localSocket.connect()
 
                 if (generation != sessionGeneration.get()) {
@@ -287,8 +346,9 @@ class AndroidBluetoothController(
 
                 activeSocket = localSocket
                 val peerName = friendlyDeviceName(remote).ifBlank { device.name }
-                _events.tryEmit(BluetoothTransportEvent.Connected(peerName))
-                monitorIncomingStream(localSocket, generation)
+                val peerId = if (isGroup) GroupProtocol.HOST_PEER_ID else DEFAULT_PEER_ID
+                _events.tryEmit(BluetoothTransportEvent.Connected(peerName = peerName, peerId = peerId))
+                monitorIncomingStream(localSocket, generation, peerId)
             } catch (cancelled: CancellationException) {
                 closeQuietly(localSocket)
                 throw cancelled
@@ -300,9 +360,10 @@ class AndroidBluetoothController(
             } catch (_: IOException) {
                 closeQuietly(localSocket)
                 if (generation == sessionGeneration.get()) {
+                    val modeLabel = if (isGroup) "Buat sesi grup" else "Buat sesi"
                     _events.tryEmit(
                         BluetoothTransportEvent.Error(
-                            "Tidak dapat terhubung ke ${device.name}. Pastikan perangkat lawan sedang membuka Buat sesi di TempChat dan dalam jarak dekat."
+                            "Tidak dapat terhubung ke ${device.name}. Pastikan perangkat Host sedang membuka $modeLabel di TempChat dan dalam jarak dekat."
                         )
                     )
                 }
@@ -311,12 +372,34 @@ class AndroidBluetoothController(
     }
 
     override suspend fun sendFrame(frame: ProtocolFrame): Boolean {
+        return if (isGroupHostMode) {
+            broadcastFrame(frame, excludePeerId = null)
+        } else {
+            withContext(ioDispatcher) {
+                writeMutex.withLock {
+                    val socket = activeSocket ?: return@withLock false
+                    if (!socket.isConnected) return@withLock false
+                    try {
+                        FrameCodec.writeFrame(socket.outputStream, frame)
+                        true
+                    } catch (_: IOException) {
+                        false
+                    }
+                }
+            }
+        }
+    }
+
+    override suspend fun sendFrameToPeer(peerId: String, frame: ProtocolFrame): Boolean {
+        if (!isGroupHostMode) {
+            return sendFrame(frame)
+        }
         return withContext(ioDispatcher) {
-            writeMutex.withLock {
-                val socket = activeSocket ?: return@withLock false
-                if (!socket.isConnected) return@withLock false
+            val peer = groupPeers[peerId] ?: return@withContext false
+            peer.writeMutex.withLock {
+                if (!peer.socket.isConnected) return@withLock false
                 try {
-                    FrameCodec.writeFrame(socket.outputStream, frame)
+                    FrameCodec.writeFrame(peer.socket.outputStream, frame)
                     true
                 } catch (_: IOException) {
                     false
@@ -325,15 +408,74 @@ class AndroidBluetoothController(
         }
     }
 
-    override suspend fun sendSessionEndAndClose() {
+    override suspend fun broadcastFrame(frame: ProtocolFrame, excludePeerId: String?): Boolean {
+        if (!isGroupHostMode) {
+            return sendFrame(frame)
+        }
+        return withContext(ioDispatcher) {
+            val targets = groupPeers.values.filter { it.id != excludePeerId }
+            if (targets.isEmpty()) return@withContext false
+            var anySuccess = false
+            for (peer in targets) {
+                val sent = peer.writeMutex.withLock {
+                    if (!peer.socket.isConnected) {
+                        false
+                    } else {
+                        try {
+                            FrameCodec.writeFrame(peer.socket.outputStream, frame)
+                            true
+                        } catch (_: IOException) {
+                            false
+                        }
+                    }
+                }
+                if (sent) {
+                    anySuccess = true
+                }
+            }
+            anySuccess
+        }
+    }
+
+    override suspend fun sendGroupLeaveAndClose() {
         withContext(ioDispatcher) {
             writeMutex.withLock {
                 val socket = activeSocket
                 if (socket != null && socket.isConnected) {
                     try {
-                        FrameCodec.writeFrame(socket.outputStream, ProtocolFrame.sessionEnd())
+                        FrameCodec.writeFrame(socket.outputStream, GroupProtocol.encodeGroupLeave())
                     } catch (_: IOException) {
-                        // Peer may already be disconnected; continue closing cleanly.
+                        // Host may already be disconnected; continue closing cleanly.
+                    }
+                }
+            }
+            closeSession()
+        }
+    }
+
+    override suspend fun sendSessionEndAndClose() {
+        withContext(ioDispatcher) {
+            if (isGroupHostMode) {
+                for (peer in groupPeers.values.toList()) {
+                    peer.writeMutex.withLock {
+                        if (peer.socket.isConnected) {
+                            try {
+                                FrameCodec.writeFrame(peer.socket.outputStream, ProtocolFrame.sessionEnd())
+                            } catch (_: IOException) {
+                                // Peer may already be disconnected.
+                            }
+                        }
+                    }
+                }
+            } else {
+                writeMutex.withLock {
+                    val socket = activeSocket
+                    if (socket != null && socket.isConnected) {
+                        try {
+                            FrameCodec.writeFrame(socket.outputStream, ProtocolFrame.sessionEnd())
+                        } catch (_: IOException) {
+                            // Peer may already be disconnected; continue closing cleanly.
+                        }
                     }
                 }
             }
@@ -347,7 +489,7 @@ class AndroidBluetoothController(
         unregisterAdapterStateReceiver()
     }
 
-    private fun monitorIncomingStream(socket: BluetoothSocket, generation: Long) {
+    private fun monitorIncomingStream(socket: BluetoothSocket, generation: Long, peerId: String) {
         var peerEndedGracefully = false
         var disconnectReason: String? = null
         try {
@@ -363,7 +505,7 @@ class AndroidBluetoothController(
                     }
 
                     PacketType.HEARTBEAT -> Unit
-                    else -> _events.tryEmit(BluetoothTransportEvent.FrameReceived(frame))
+                    else -> _events.tryEmit(BluetoothTransportEvent.FrameReceived(frame = frame, peerId = peerId))
                 }
             }
         } catch (_: ProtocolFormatException) {
@@ -381,14 +523,59 @@ class AndroidBluetoothController(
         }
     }
 
+    private fun monitorGroupHostPeerStream(conn: PeerConnection, generation: Long) {
+        var leftGracefully = false
+        var disconnectReason: String? = null
+        try {
+            val bufferedInput = BufferedInputStream(conn.socket.inputStream, STREAM_BUFFER_BYTES)
+            while (generation == sessionGeneration.get()) {
+                val frame = FrameCodec.readFrame(bufferedInput) ?: break
+                when (frame.type) {
+                    PacketType.GROUP_LEAVE,
+                    PacketType.SESSION_END -> {
+                        leftGracefully = true
+                        break
+                    }
+
+                    PacketType.HEARTBEAT -> Unit
+                    else -> _events.tryEmit(
+                        BluetoothTransportEvent.FrameReceived(frame = frame, peerId = conn.id)
+                    )
+                }
+            }
+        } catch (_: ProtocolFormatException) {
+            disconnectReason = "${conn.name} mengirim data tidak sesuai protokol."
+        } catch (_: IOException) {
+            // Peer socket closed or dropped.
+        } finally {
+            closeQuietly(conn.socket)
+            groupPeers.remove(conn.id, conn)
+            if (generation == sessionGeneration.get()) {
+                _events.tryEmit(
+                    BluetoothTransportEvent.PeerLeft(
+                        peerId = conn.id,
+                        peerName = conn.name,
+                        reason = if (leftGracefully) null else disconnectReason,
+                    )
+                )
+            }
+        }
+    }
+
     private fun resetTransportAndBumpGeneration(): Long {
         val nextGen = sessionGeneration.incrementAndGet()
+        isGroupHostMode = false
         connectionJob?.cancel()
         connectionJob = null
         closeQuietly(serverSocket)
         serverSocket = null
         closeQuietly(activeSocket)
         activeSocket = null
+        val peers = groupPeers.values.toList()
+        groupPeers.clear()
+        for (peer in peers) {
+            closeQuietly(peer.socket)
+        }
         return nextGen
     }
 
@@ -488,7 +675,9 @@ class AndroidBluetoothController(
 
     companion object {
         private const val SERVICE_NAME = "TempChatRFCOMM"
+        private const val GROUP_SERVICE_NAME = "TempChatGroupRFCOMM"
         private const val STREAM_BUFFER_BYTES = 16 * 1024
         private val SERVICE_UUID: UUID = UUID.fromString("7d4c2a10-8f3b-4c5e-9a1d-2e6b8c4f1001")
+        private val GROUP_SERVICE_UUID: UUID = UUID.fromString("7d4c2a10-8f3b-4c5e-9a1d-2e6b8c4f1002")
     }
 }

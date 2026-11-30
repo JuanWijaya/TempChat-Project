@@ -21,6 +21,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,6 +43,7 @@ import com.tempchat.app.session.SessionRole
 import com.tempchat.app.session.SessionUiState
 import com.tempchat.app.ui.components.BluetoothGlyph
 import com.tempchat.app.ui.components.ForwardArrowGlyph
+import com.tempchat.app.ui.components.GroupGlyph
 import com.tempchat.app.ui.components.TempChatBackdrop
 import com.tempchat.app.ui.components.ThemeToggleButton
 import com.tempchat.app.ui.components.TopNavigationHeader
@@ -52,10 +54,14 @@ import com.tempchat.app.ui.theme.TempChatThemeTokens
 fun HomeScreen(
     uiState: SessionUiState,
     isDarkTheme: Boolean,
+    displayName: String = "",
+    onDisplayNameChange: (String) -> Unit = {},
     onToggleTheme: () -> Unit,
     onBackToLandingClick: () -> Unit,
     onCreateSessionClick: () -> Unit,
     onJoinSessionClick: () -> Unit,
+    onCreateGroupSessionClick: () -> Unit = {},
+    onJoinGroupSessionClick: () -> Unit = {},
     onRetryCleanupClick: () -> Unit,
     onConfirmPermissionRationale: (SessionRole) -> Unit,
     onDismissPermissionRationale: () -> Unit,
@@ -141,6 +147,12 @@ fun HomeScreen(
                         )
                     }
 
+                    Text(
+                        text = stringResource(R.string.session_section_one_to_one),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+
                     RoleActionCard(
                         title = stringResource(R.string.action_create_session),
                         description = stringResource(R.string.role_host_description),
@@ -155,6 +167,41 @@ fun HomeScreen(
                         emphasized = false,
                         enabled = buttonsEnabled,
                         onClick = onJoinSessionClick,
+                    )
+
+                    Text(
+                        text = stringResource(R.string.session_section_group),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+
+                    OutlinedTextField(
+                        value = displayName,
+                        onValueChange = { if (it.length <= 32) onDisplayNameChange(it) },
+                        label = { Text(text = stringResource(R.string.group_display_name_label)) },
+                        placeholder = { Text(text = stringResource(R.string.group_display_name_hint)) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    RoleActionCard(
+                        title = stringResource(R.string.action_create_group_session),
+                        description = stringResource(R.string.role_group_host_description),
+                        emphasized = true,
+                        enabled = buttonsEnabled,
+                        isGroup = true,
+                        onClick = onCreateGroupSessionClick,
+                    )
+
+                    RoleActionCard(
+                        title = stringResource(R.string.action_join_group_session),
+                        description = stringResource(R.string.role_group_participant_description),
+                        emphasized = false,
+                        enabled = buttonsEnabled,
+                        isGroup = true,
+                        onClick = onJoinGroupSessionClick,
                     )
                 }
             }
@@ -177,6 +224,7 @@ private fun RoleActionCard(
     description: String,
     emphasized: Boolean,
     enabled: Boolean,
+    isGroup: Boolean = false,
     onClick: () -> Unit,
 ) {
     val extended = TempChatThemeTokens.extended
@@ -210,13 +258,16 @@ private fun RoleActionCard(
                 modifier = Modifier.size(48.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    BluetoothGlyph(
-                        color = if (emphasized) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        },
-                    )
+                    val iconTint = if (emphasized) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    }
+                    if (isGroup) {
+                        GroupGlyph(color = iconTint)
+                    } else {
+                        BluetoothGlyph(color = iconTint)
+                    }
                 }
             }
 

@@ -35,11 +35,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.tempchat.app.R
 import com.tempchat.app.bluetooth.BluetoothDeviceItem
+import com.tempchat.app.bluetooth.MAX_GROUP_PARTICIPANTS
 import com.tempchat.app.session.ConnectionStatus
 import com.tempchat.app.session.SessionRole
 import com.tempchat.app.session.SessionUiState
 import com.tempchat.app.ui.components.BluetoothGlyph
 import com.tempchat.app.ui.components.ForwardArrowGlyph
+import com.tempchat.app.ui.components.GroupGlyph
 import com.tempchat.app.ui.components.TempChatBackdrop
 import com.tempchat.app.ui.components.TopNavigationHeader
 import com.tempchat.app.ui.theme.TempChatThemeTokens
@@ -48,6 +50,7 @@ import com.tempchat.app.ui.theme.TempChatThemeTokens
 fun SessionSetupScreen(
     uiState: SessionUiState,
     onMakeDiscoverableClick: () -> Unit,
+    onEnterGroupRoomClick: () -> Unit = {},
     onStartScanClick: () -> Unit,
     onStopScanClick: () -> Unit,
     onDeviceClick: (BluetoothDeviceItem) -> Unit,
@@ -75,7 +78,9 @@ fun SessionSetupScreen(
                 ) {
                     when (uiState.activeRole) {
                         SessionRole.HOST -> HostWaitingContent(
+                            uiState = uiState,
                             onMakeDiscoverableClick = onMakeDiscoverableClick,
+                            onEnterGroupRoomClick = onEnterGroupRoomClick,
                             onCancelClick = onCancelClick,
                         )
 
@@ -95,11 +100,18 @@ fun SessionSetupScreen(
 
 @Composable
 private fun HostWaitingContent(
+    uiState: SessionUiState,
     onMakeDiscoverableClick: () -> Unit,
+    onEnterGroupRoomClick: () -> Unit,
     onCancelClick: () -> Unit,
 ) {
+    val isGroup = uiState.isGroupSession
+    val joinedPeers = uiState.groupMembers.filter { !it.isHost }
+
     TopNavigationHeader(
-        title = stringResource(R.string.host_waiting_title),
+        title = stringResource(
+            if (isGroup) R.string.host_group_waiting_title else R.string.host_waiting_title
+        ),
         onBackClick = onCancelClick,
         backDescription = stringResource(R.string.action_cancel),
     )
@@ -139,10 +151,68 @@ private fun HostWaitingContent(
                 shadowElevation = 6.dp,
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    BluetoothGlyph(
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(34.dp),
+                    if (isGroup) {
+                        GroupGlyph(
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(36.dp),
+                        )
+                    } else {
+                        BluetoothGlyph(
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(34.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (isGroup) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 2.dp,
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.group_members_joined_title,
+                            joinedPeers.size,
+                            MAX_GROUP_PARTICIPANTS,
+                        ),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
+                    if (joinedPeers.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.group_members_waiting_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        joinedPeers.forEachIndexed { idx, member ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Text(
+                                        text = "${idx + 1}. ${member.name}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -159,23 +229,54 @@ private fun HostWaitingContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = stringResource(R.string.host_waiting_body),
+                    text = stringResource(
+                        if (isGroup) R.string.host_group_waiting_body else R.string.host_waiting_body
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
 
-                Button(
-                    onClick = onMakeDiscoverableClick,
-                    shape = RoundedCornerShape(28.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_make_discoverable),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
+                if (isGroup) {
+                    Button(
+                        onClick = onEnterGroupRoomClick,
+                        enabled = uiState.canEnterGroupRoom,
+                        shape = RoundedCornerShape(28.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_enter_group_room),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onMakeDiscoverableClick,
+                        shape = RoundedCornerShape(28.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 50.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_make_discoverable),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                } else {
+                    Button(
+                        onClick = onMakeDiscoverableClick,
+                        shape = RoundedCornerShape(28.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_make_discoverable),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
                 }
 
                 OutlinedButton(
@@ -208,7 +309,9 @@ private fun ParticipantPickerContent(
     val isConnecting = uiState.connectionStatus == ConnectionStatus.CONNECTING
 
     TopNavigationHeader(
-        title = stringResource(R.string.join_picker_title),
+        title = stringResource(
+            if (uiState.isGroupSession) R.string.group_join_picker_title else R.string.join_picker_title
+        ),
         onBackClick = onCancelClick,
         backDescription = stringResource(R.string.action_cancel),
     )

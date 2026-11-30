@@ -76,7 +76,10 @@ import com.tempchat.app.session.ConnectionStatus
 import com.tempchat.app.session.ExportStatus
 import com.tempchat.app.session.MessageDeliveryStatus
 import com.tempchat.app.session.MessageSender
+import com.tempchat.app.session.SessionMode
+import com.tempchat.app.session.SessionRole
 import com.tempchat.app.session.SessionUiState
+import com.tempchat.app.session.SystemMessageItem
 import com.tempchat.app.session.TextMessageItem
 import com.tempchat.app.transfer.AttachmentFileHelper
 import com.tempchat.app.ui.components.AudioGlyph
@@ -145,8 +148,7 @@ fun ConnectedSessionScreen(
     onPickAudioClick: () -> Unit = onPickFileClick,
     onPickDocumentClick: () -> Unit = onPickFileClick,
     onSendTextClick: (String) -> Unit,
-    onAcceptAttachment: (String) -> Unit,
-    onRejectAttachment: (String) -> Unit,
+    onDownloadAttachment: (String) -> Unit,
     onCancelTransfer: (String) -> Unit,
     onSaveAttachmentToDevice: (AttachmentMessageItem) -> Unit,
     onEndSessionConfirmed: () -> Unit,
@@ -154,6 +156,7 @@ fun ConnectedSessionScreen(
     modifier: Modifier = Modifier,
 ) {
     var showEndConfirmDialog by rememberSaveable { mutableStateOf(false) }
+    var showGroupMembersDialog by rememberSaveable { mutableStateOf(false) }
     var showAttachmentMenu by rememberSaveable { mutableStateOf(false) }
     var showEmojiPicker by rememberSaveable { mutableStateOf(false) }
     var draftMessage by rememberSaveable { mutableStateOf("") }
@@ -172,6 +175,7 @@ fun ConnectedSessionScreen(
             activePhotoViewer = null
             showAttachmentMenu = false
             showEmojiPicker = false
+            showGroupMembersDialog = false
         }
     }
 
@@ -199,6 +203,7 @@ fun ConnectedSessionScreen(
                         uiState = uiState,
                         isDarkTheme = isDarkTheme,
                         onToggleTheme = onToggleTheme,
+                        onShowGroupMembersClick = { showGroupMembersDialog = true },
                         onEndSessionClick = { showEndConfirmDialog = true },
                     )
 
@@ -257,10 +262,17 @@ fun ConnectedSessionScreen(
                                             verticalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
                                             Text(
-                                                text = stringResource(
-                                                    R.string.chat_empty_title,
-                                                    peerDisplayName,
-                                                ),
+                                                text = if (uiState.isGroupSession) {
+                                                    stringResource(
+                                                        R.string.chat_empty_group_title,
+                                                        uiState.groupMembers.size.coerceAtLeast(1),
+                                                    )
+                                                } else {
+                                                    stringResource(
+                                                        R.string.chat_empty_title,
+                                                        peerDisplayName,
+                                                    )
+                                                },
                                                 style = MaterialTheme.typography.titleMedium,
                                                 color = MaterialTheme.colorScheme.onSurface,
                                             )
@@ -286,15 +298,20 @@ fun ConnectedSessionScreen(
                                         key = { it.id },
                                     ) { item ->
                                         when (item) {
+                                            is SystemMessageItem -> SystemNoticePill(item = item)
+
                                             is TextMessageItem -> ChatMessageBubble(
                                                 message = item,
-                                                peerName = peerDisplayName,
+                                                peerName = item.senderName?.takeIf { it.isNotBlank() }
+                                                    ?: peerDisplayName,
+                                                isGroup = uiState.isGroupSession,
                                             )
 
                                             is AttachmentMessageItem -> AttachmentCardBubble(
                                                 item = item,
-                                                peerName = peerDisplayName,
-                                                canAcceptNewTransfer = !uiState.hasActiveIncomingTransfer,
+                                                peerName = item.senderName?.takeIf { it.isNotBlank() }
+                                                    ?: peerDisplayName,
+                                                isGroup = uiState.isGroupSession,
                                                 playbackState = playbackState,
                                                 onToggleVoicePlay = { path ->
                                                     onToggleVoicePlayClick(
@@ -307,8 +324,7 @@ fun ConnectedSessionScreen(
                                                     activePhotoViewer = path
                                                     activePhotoViewerTitle = item.metadata.fileName
                                                 },
-                                                onAccept = { onAcceptAttachment(item.id) },
-                                                onReject = { onRejectAttachment(item.id) },
+                                                onDownload = { onDownloadAttachment(item.id) },
                                                 onCancel = { onCancelTransfer(item.id) },
                                                 onSaveToDevice = { onSaveAttachmentToDevice(item) },
                                             )
@@ -499,18 +515,43 @@ fun ConnectedSessionScreen(
         )
     }
 
+    if (showGroupMembersDialog && uiState.isGroupSession) {
+        GroupMembersDialog(
+            members = uiState.groupMembers,
+            localPeerId = uiState.localPeerId,
+            onDismiss = { showGroupMembersDialog = false },
+        )
+    }
+
     if (showEndConfirmDialog) {
+        val isGroupParticipant = uiState.isGroupSession && uiState.activeRole == SessionRole.PARTICIPANT
+        val isGroupHost = uiState.isGroupHost
+        val confirmTitle = when {
+            isGroupParticipant -> stringResource(R.string.leave_group_confirm_title)
+            isGroupHost -> stringResource(R.string.dissolve_group_confirm_title)
+            else -> stringResource(R.string.end_session_confirm_title)
+        }
+        val confirmBody = when {
+            isGroupParticipant -> stringResource(R.string.leave_group_confirm_body)
+            isGroupHost -> stringResource(R.string.dissolve_group_confirm_body)
+            else -> stringResource(R.string.end_session_confirm_body)
+        }
+        val confirmYesLabel = when {
+            isGroupParticipant -> stringResource(R.string.action_leave_group)
+            else -> stringResource(R.string.action_confirm_yes)
+        }
+
         AlertDialog(
             onDismissRequest = { showEndConfirmDialog = false },
             title = {
                 Text(
-                    text = stringResource(R.string.end_session_confirm_title),
+                    text = confirmTitle,
                     style = MaterialTheme.typography.titleMedium,
                 )
             },
             text = {
                 Text(
-                    text = stringResource(R.string.end_session_confirm_body),
+                    text = confirmBody,
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
@@ -534,7 +575,7 @@ fun ConnectedSessionScreen(
                     ),
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
-                    Text(text = stringResource(R.string.action_confirm_yes))
+                    Text(text = confirmYesLabel)
                 }
             },
         )
@@ -542,10 +583,56 @@ fun ConnectedSessionScreen(
 }
 
 @Composable
+private fun GroupMembersDialog(
+    members: List<com.tempchat.app.session.GroupMember>,
+    localPeerId: String,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = stringResource(R.string.group_members_dialog_title, members.size),
+                style = MaterialTheme.typography.titleMedium,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                members.forEach { member ->
+                    val badges = buildList {
+                        if (member.isHost) add(stringResource(R.string.group_host_badge))
+                        if (member.id == localPeerId) add(stringResource(R.string.group_you_badge))
+                    }
+                    val suffix = if (badges.isNotEmpty()) " (${badges.joinToString(" · ")})" else ""
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                    ) {
+                        Text(
+                            text = "${member.name}$suffix",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_close))
+            }
+        },
+    )
+}
+
+@Composable
 private fun SessionHeaderBar(
     uiState: SessionUiState,
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
+    onShowGroupMembersClick: () -> Unit,
     onEndSessionClick: () -> Unit,
 ) {
     val statusText = when (uiState.connectionStatus) {
@@ -558,6 +645,15 @@ private fun SessionHeaderBar(
         ConnectionStatus.CONNECTED -> MaterialTheme.colorScheme.primary
         ConnectionStatus.DISCONNECTED -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    val endButtonLabel = when {
+        uiState.isGroupSession && uiState.activeRole == SessionRole.PARTICIPANT ->
+            stringResource(R.string.action_leave_group)
+        uiState.isGroupHost ->
+            stringResource(R.string.action_dissolve_group)
+        else ->
+            stringResource(R.string.action_end_session)
     }
 
     Surface(
@@ -574,7 +670,15 @@ private fun SessionHeaderBar(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .then(
+                        if (uiState.isGroupSession && uiState.connectionStatus == ConnectionStatus.CONNECTED) {
+                            Modifier.clickable(role = Role.Button, onClick = onShowGroupMembersClick)
+                        } else {
+                            Modifier
+                        }
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -599,7 +703,11 @@ private fun SessionHeaderBar(
                     )
                     if (uiState.connectionStatus == ConnectionStatus.CONNECTED) {
                         Text(
-                            text = statusText,
+                            text = if (uiState.isGroupSession) {
+                                "$statusText · Ketuk untuk anggota"
+                            } else {
+                                statusText
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -626,7 +734,7 @@ private fun SessionHeaderBar(
                         modifier = Modifier.heightIn(min = 44.dp),
                     ) {
                         Text(
-                            text = stringResource(R.string.action_end_session),
+                            text = endButtonLabel,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.error,
                         )
@@ -638,9 +746,30 @@ private fun SessionHeaderBar(
 }
 
 @Composable
+private fun SystemNoticePill(item: SystemMessageItem) {
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f),
+        ) {
+            Text(
+                text = item.text,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
+
+@Composable
 private fun ChatMessageBubble(
     message: TextMessageItem,
     peerName: String,
+    isGroup: Boolean,
 ) {
     val isLocal = message.sender == MessageSender.LOCAL
     val bubbleShape = if (isLocal) {
@@ -663,6 +792,11 @@ private fun ChatMessageBubble(
         stringResource(R.string.chat_sender_local)
     } else {
         peerName
+    }
+    val senderColor = when {
+        isLocal -> MaterialTheme.colorScheme.primary
+        isGroup -> groupSenderAccentColor(message.senderId ?: peerName)
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val deliverySuffix = when (message.deliveryStatus) {
         MessageDeliveryStatus.SENDING -> " · ${stringResource(R.string.chat_status_sending)}"
@@ -688,11 +822,7 @@ private fun ChatMessageBubble(
                 Text(
                     text = senderLabel,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (isLocal) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    color = senderColor,
                 )
                 Text(
                     text = message.text,
@@ -717,17 +847,21 @@ private fun ChatMessageBubble(
 private fun AttachmentCardBubble(
     item: AttachmentMessageItem,
     peerName: String,
-    canAcceptNewTransfer: Boolean,
+    isGroup: Boolean,
     playbackState: VoicePlaybackState,
     onToggleVoicePlay: (String) -> Unit,
     onOpenPhoto: (String) -> Unit,
-    onAccept: () -> Unit,
-    onReject: () -> Unit,
+    onDownload: () -> Unit,
     onCancel: () -> Unit,
     onSaveToDevice: () -> Unit,
 ) {
     val isLocal = item.sender == MessageSender.LOCAL
     val senderLabel = if (isLocal) stringResource(R.string.chat_sender_local) else peerName
+    val senderAccent = when {
+        isLocal -> MaterialTheme.colorScheme.primary
+        isGroup -> groupSenderAccentColor(item.senderId ?: peerName)
+        else -> MaterialTheme.colorScheme.primary
+    }
     val isContact = item.metadata.fileName.endsWith(".vcf", ignoreCase = true) ||
             item.metadata.mimeType.contains("vcard")
     val kindLabel = when {
@@ -781,7 +915,7 @@ private fun AttachmentCardBubble(
                 Text(
                     text = "$kindLabel · $senderLabel",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = senderAccent,
                 )
 
                 Text(
@@ -821,32 +955,35 @@ private fun AttachmentCardBubble(
                         }
                     }
 
-                    AttachmentTransferStatus.AWAITING_DECISION -> {
+                    AttachmentTransferStatus.READY_TO_DOWNLOAD -> {
                         Text(
-                            text = stringResource(R.string.attachment_status_incoming_offer),
+                            text = stringResource(R.string.attachment_status_ready_download),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = onReject,
-                                shape = RoundedCornerShape(20.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp),
-                            ) {
-                                Text(text = stringResource(R.string.action_reject_transfer))
-                            }
-                            Button(
-                                onClick = onAccept,
-                                enabled = canAcceptNewTransfer,
-                                shape = RoundedCornerShape(20.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp),
-                            ) {
-                                Text(text = stringResource(R.string.action_accept_transfer))
-                            }
+                        Button(
+                            onClick = onDownload,
+                            shape = RoundedCornerShape(20.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
+                        ) {
+                            Text(text = stringResource(R.string.action_download_attachment))
+                        }
+                    }
+
+                    AttachmentTransferStatus.QUEUED_DOWNLOAD -> {
+                        Text(
+                            text = stringResource(R.string.attachment_status_queued_download),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedButton(
+                            onClick = onCancel,
+                            shape = RoundedCornerShape(20.dp),
+                            modifier = Modifier.heightIn(min = 44.dp),
+                        ) {
+                            Text(text = stringResource(R.string.action_cancel_transfer))
                         }
                     }
 
@@ -1842,6 +1979,19 @@ private fun AttachmentPreSendDialog(
             }
         },
     )
+}
+
+private fun groupSenderAccentColor(key: String): Color {
+    val palette = listOf(
+        Color(0xFF7B5CE6),
+        Color(0xFF00897B),
+        Color(0xFFD84315),
+        Color(0xFF1E88E5),
+        Color(0xFFC2185B),
+        Color(0xFF6D4C41),
+    )
+    val idx = (key.hashCode() and Int.MAX_VALUE) % palette.size
+    return palette[idx]
 }
 
 private fun formatMessageTime(timestampMillis: Long): String {

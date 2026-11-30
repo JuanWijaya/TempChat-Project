@@ -55,6 +55,21 @@ object AttachmentProtocol {
 
     const val CHUNK_SIZE_BYTES = 16 * 1024
     const val MAX_ATTACHMENT_BYTES = 25L * 1024L * 1024L
+    const val AUTO_DOWNLOAD_MAX_BYTES = 2L * 1024L * 1024L
+
+    /**
+     * Model 1 rule: voice notes and lightweight photos (<= 2 MB) auto-transfer into temporary
+     * session storage for instant playback/preview; larger photos and documents/files wait for
+     * explicit "Unduh" by the receiver.
+     */
+    fun shouldAutoTransfer(metadata: AttachmentMetadata): Boolean {
+        if (metadata.sizeBytes <= 0L || metadata.sizeBytes > MAX_ATTACHMENT_BYTES) return false
+        return when (metadata.kind) {
+            AttachmentKind.VOICE_NOTE -> true
+            AttachmentKind.PHOTO -> metadata.sizeBytes <= AUTO_DOWNLOAD_MAX_BYTES
+            AttachmentKind.FILE -> false
+        }
+    }
 
     fun encodeOffer(metadata: AttachmentMetadata): ProtocolFrame {
         val baos = ByteArrayOutputStream()

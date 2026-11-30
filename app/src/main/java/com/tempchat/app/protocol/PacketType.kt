@@ -13,6 +13,12 @@ enum class PacketType(val code: Byte) {
     TRANSFER_CANCEL(0x07),
     SESSION_END(0x08),
     HEARTBEAT(0x09),
+    GROUP_JOIN_HELLO(0x10),
+    GROUP_WELCOME(0x11),
+    GROUP_MEMBER_LIST(0x12),
+    GROUP_TEXT(0x13),
+    GROUP_ATTACHMENT_OFFER(0x14),
+    GROUP_LEAVE(0x15),
     ;
 
     companion object {

@@ -108,10 +108,10 @@ class SessionFoundationTest {
         override val events: Flow<BluetoothTransportEvent> = MutableSharedFlow()
         override fun checkAvailability(): BluetoothAvailability = BluetoothAvailability.READY
         override fun getBondedDevices(): List<BluetoothDeviceItem> = emptyList()
-        override fun startHosting() = Unit
+        override fun startHosting(isGroup: Boolean) = Unit
         override fun startDiscovery() = Unit
         override fun stopDiscovery() = Unit
-        override fun connectToDevice(device: BluetoothDeviceItem) = Unit
+        override fun connectToDevice(device: BluetoothDeviceItem, isGroup: Boolean) = Unit
         override suspend fun sendFrame(frame: ProtocolFrame): Boolean = true
         override suspend fun sendSessionEndAndClose() = Unit
         override fun closeSession() = Unit
