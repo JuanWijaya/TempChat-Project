@@ -38,12 +38,12 @@ private val LightExtendedColors = TempChatExtendedColors(
 )
 
 private val DarkExtendedColors = TempChatExtendedColors(
-    ambientPeach = Color(0xFF2B1F27),
-    ambientLavender = Color(0xFF221D3D),
-    obsidianSurface = Color(0xFF23213D),
-    onObsidianSurface = Color(0xFFF6F5FC),
-    obsidianMuted = Color(0xFF8B8AA8),
-    softIconSurface = Color(0xFF2B2748),
+    ambientPeach = Color(0xFF3A1E3D),
+    ambientLavender = Color(0xFF342266),
+    obsidianSurface = Color(0xFF151228),
+    onObsidianSurface = Color(0xFFFFFFFF),
+    obsidianMuted = Color(0xFFA39DC4),
+    softIconSurface = Color(0xFF473585),
 )
 
 val LocalTempChatColors = staticCompositionLocalOf { LightExtendedColors }
@@ -69,23 +69,23 @@ private val LightColorScheme = lightColorScheme(
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFFAA96FF),
-    onPrimary = Color(0xFF190F45),
-    primaryContainer = Color(0xFF2C2358),
-    onPrimaryContainer = Color(0xFFEAE5FF),
-    secondary = Color(0xFF23213D),
-    onSecondary = Color(0xFFF6F5FC),
-    background = Color(0xFF11111B),
-    onBackground = Color(0xFFF2F2F8),
-    surface = Color(0xFF1B1B2B),
-    onSurface = Color(0xFFF2F2F8),
-    surfaceVariant = Color(0xFF252538),
-    onSurfaceVariant = Color(0xFFB3B6C8),
-    outline = Color(0xFF32324A),
-    error = Color(0xFFFFB4AB),
-    onError = Color(0xFF690005),
-    errorContainer = Color(0xFF6E1A1A),
-    onErrorContainer = Color(0xFFFFDAD6),
+    primary = Color(0xFFC7B8FF),
+    onPrimary = Color(0xFF1B1042),
+    primaryContainer = Color(0xFF4C3694),
+    onPrimaryContainer = Color(0xFFFFFFFF),
+    secondary = Color(0xFF151228),
+    onSecondary = Color(0xFFFFFFFF),
+    background = Color(0xFF0D0B18),
+    onBackground = Color(0xFFF6F4FF),
+    surface = Color(0xFF332466),
+    onSurface = Color(0xFFFFFFFF),
+    surfaceVariant = Color(0xFF41307A),
+    onSurfaceVariant = Color(0xFFD6CFF2),
+    outline = Color(0xFF6B57B0),
+    error = Color(0xFFFF8A96),
+    onError = Color(0xFF3D060E),
+    errorContainer = Color(0xFF5E1B24),
+    onErrorContainer = Color(0xFFFFDADE),
 )
 
 private val TempChatTypography = Typography(

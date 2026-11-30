@@ -879,6 +879,7 @@ private fun CompletedVoiceNoteCard(
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = extended.obsidianSurface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
                 shadowElevation = 3.dp,
             ) {
                 Column(
