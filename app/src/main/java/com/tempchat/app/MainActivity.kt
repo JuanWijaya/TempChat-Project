@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.tempchat.app.bluetooth.BluetoothAvailability
 import com.tempchat.app.bluetooth.BluetoothPermissionHelper
+import com.tempchat.app.media.PhotoMediaHelper
 import com.tempchat.app.media.VoiceRecordingStopResult
 import com.tempchat.app.protocol.AttachmentKind
 import com.tempchat.app.protocol.AttachmentMetadata
@@ -29,6 +30,8 @@ import com.tempchat.app.session.ConnectionStatus
 import com.tempchat.app.session.SessionRole
 import com.tempchat.app.transfer.AttachmentFileHelper
 import com.tempchat.app.transfer.PreparedAttachmentResult
+import com.tempchat.app.ui.camera.CapturedPhotoPreview
+import com.tempchat.app.ui.camera.InAppCameraScreen
 import com.tempchat.app.ui.home.HomeScreen
 import com.tempchat.app.ui.session.ConnectedSessionScreen
 import com.tempchat.app.ui.session.SessionSetupScreen
@@ -52,7 +55,9 @@ class MainActivity : ComponentActivity() {
     private var isRecordingVoiceNote by mutableStateOf(false)
     private var recordingElapsedMillis by mutableLongStateOf(0L)
     private var showMicRationaleDialog by mutableStateOf(false)
-    private var micPermissionPermanentlyDenied by mutableStateOf(false)
+    private var showCameraRationaleDialog by mutableStateOf(false)
+    private var mediaPermissionPermanentlyDenied by mutableStateOf(false)
+    private var showCameraScreen by mutableStateOf(false)
 
     private data class PendingOutgoingFile(
         val metadata: AttachmentMetadata,
@@ -86,20 +91,44 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            micPermissionPermanentlyDenied = false
+            mediaPermissionPermanentlyDenied = false
             beginVoiceRecording()
         } else {
             val permanentlyDenied = !ActivityCompat.shouldShowRequestPermissionRationale(
                 this,
                 Manifest.permission.RECORD_AUDIO,
             )
-            micPermissionPermanentlyDenied = permanentlyDenied
+            mediaPermissionPermanentlyDenied = permanentlyDenied
             app.sessionManager.reportUiError(
                 getString(
                     if (permanentlyDenied) {
                         R.string.mic_permanently_denied_message
                     } else {
                         R.string.mic_denied_message
+                    }
+                )
+            )
+        }
+    }
+
+    private val cameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            mediaPermissionPermanentlyDenied = false
+            showCameraScreen = true
+        } else {
+            val permanentlyDenied = !ActivityCompat.shouldShowRequestPermissionRationale(
+                this,
+                Manifest.permission.CAMERA,
+            )
+            mediaPermissionPermanentlyDenied = permanentlyDenied
+            app.sessionManager.reportUiError(
+                getString(
+                    if (permanentlyDenied) {
+                        R.string.camera_permanently_denied_message
+                    } else {
+                        R.string.camera_denied_message
                     }
                 )
             )
@@ -202,56 +231,78 @@ class MainActivity : ComponentActivity() {
 
                     ConnectionStatus.CONNECTED,
                     ConnectionStatus.DISCONNECTED,
-                    ConnectionStatus.ENDED -> ConnectedSessionScreen(
-                        uiState = uiState,
-                        playbackState = playbackState,
-                        isRecordingVoiceNote = isRecordingVoiceNote,
-                        recordingElapsedMillis = recordingElapsedMillis,
-                        showMicRationaleDialog = showMicRationaleDialog,
-                        micPermissionPermanentlyDenied = micPermissionPermanentlyDenied,
-                        pendingVoiceNotePreview = pendingVoiceNote,
-                        pendingAttachmentPreview = pendingOutgoingFile?.metadata,
-                        onConfirmMicRationale = {
-                            showMicRationaleDialog = false
-                            recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                        },
-                        onDismissMicRationale = { showMicRationaleDialog = false },
-                        onOpenSettingsClick = { openAppSettings() },
-                        onStartVoiceRecordClick = { handleVoiceRecordButtonClick() },
-                        onStopVoiceRecordClick = { stopVoiceRecordingForPreview() },
-                        onCancelVoiceRecordClick = { cancelVoiceRecording() },
-                        onToggleVoicePlayClick = { itemId, path, fallbackDuration ->
-                            app.voiceNotePlayer.togglePlayback(itemId, path, fallbackDuration)
-                        },
-                        onConfirmSendVoiceNote = { confirmSendVoiceNote() },
-                        onDiscardVoiceNotePreview = { discardPendingVoiceNote() },
-                        onConfirmSendAttachment = {
-                            val selected = pendingOutgoingFile ?: return@ConnectedSessionScreen
-                            pendingOutgoingFile = null
-                            app.sessionManager.sendAttachment(selected.metadata) { destFile ->
-                                AttachmentFileHelper.copyUriToTempFile(
-                                    contentResolver = contentResolver,
-                                    uri = selected.uri,
-                                    destinationFile = destFile,
-                                    expectedSizeBytes = selected.metadata.sizeBytes,
-                                )
-                            }
-                        },
-                        onDismissAttachmentPreview = { pendingOutgoingFile = null },
-                        onPickFileClick = { openDocumentLauncher.launch(arrayOf("*/*")) },
-                        onSendTextClick = { text -> app.sessionManager.sendTextMessage(text) },
-                        onAcceptAttachment = { id -> app.sessionManager.acceptIncomingAttachment(id) },
-                        onRejectAttachment = { id -> app.sessionManager.rejectIncomingAttachment(id) },
-                        onCancelTransfer = { id -> app.sessionManager.cancelAttachmentTransfer(id) },
-                        onEndSessionConfirmed = {
-                            cleanupLocalMediaUiState()
-                            app.sessionManager.endSession()
-                        },
-                        onBackHomeClick = {
-                            cleanupLocalMediaUiState()
-                            app.sessionManager.returnToHome()
-                        },
-                    )
+                    ConnectionStatus.ENDED -> {
+                        if (showCameraScreen && uiState.connectionStatus == ConnectionStatus.CONNECTED) {
+                            InAppCameraScreen(
+                                storageCleaner = app.tempStorageManager,
+                                onSendPhoto = { captured ->
+                                    showCameraScreen = false
+                                    sendCapturedPhoto(captured)
+                                },
+                                onCloseCamera = {
+                                    showCameraScreen = false
+                                },
+                            )
+                        } else {
+                            ConnectedSessionScreen(
+                                uiState = uiState,
+                                playbackState = playbackState,
+                                isRecordingVoiceNote = isRecordingVoiceNote,
+                                recordingElapsedMillis = recordingElapsedMillis,
+                                showMicRationaleDialog = showMicRationaleDialog,
+                                showCameraRationaleDialog = showCameraRationaleDialog,
+                                mediaPermissionPermanentlyDenied = mediaPermissionPermanentlyDenied,
+                                pendingVoiceNotePreview = pendingVoiceNote,
+                                pendingAttachmentPreview = pendingOutgoingFile?.metadata,
+                                onConfirmMicRationale = {
+                                    showMicRationaleDialog = false
+                                    recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                },
+                                onDismissMicRationale = { showMicRationaleDialog = false },
+                                onConfirmCameraRationale = {
+                                    showCameraRationaleDialog = false
+                                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                },
+                                onDismissCameraRationale = { showCameraRationaleDialog = false },
+                                onOpenSettingsClick = { openAppSettings() },
+                                onStartVoiceRecordClick = { handleVoiceRecordButtonClick() },
+                                onStopVoiceRecordClick = { stopVoiceRecordingForPreview() },
+                                onCancelVoiceRecordClick = { cancelVoiceRecording() },
+                                onOpenCameraClick = { handleOpenCameraButtonClick() },
+                                onToggleVoicePlayClick = { itemId, path, fallbackDuration ->
+                                    app.voiceNotePlayer.togglePlayback(itemId, path, fallbackDuration)
+                                },
+                                onConfirmSendVoiceNote = { confirmSendVoiceNote() },
+                                onDiscardVoiceNotePreview = { discardPendingVoiceNote() },
+                                onConfirmSendAttachment = {
+                                    val selected = pendingOutgoingFile ?: return@ConnectedSessionScreen
+                                    pendingOutgoingFile = null
+                                    app.sessionManager.sendAttachment(selected.metadata) { destFile ->
+                                        AttachmentFileHelper.copyUriToTempFile(
+                                            contentResolver = contentResolver,
+                                            uri = selected.uri,
+                                            destinationFile = destFile,
+                                            expectedSizeBytes = selected.metadata.sizeBytes,
+                                        )
+                                    }
+                                },
+                                onDismissAttachmentPreview = { pendingOutgoingFile = null },
+                                onPickFileClick = { openDocumentLauncher.launch(arrayOf("*/*")) },
+                                onSendTextClick = { text -> app.sessionManager.sendTextMessage(text) },
+                                onAcceptAttachment = { id -> app.sessionManager.acceptIncomingAttachment(id) },
+                                onRejectAttachment = { id -> app.sessionManager.rejectIncomingAttachment(id) },
+                                onCancelTransfer = { id -> app.sessionManager.cancelAttachmentTransfer(id) },
+                                onEndSessionConfirmed = {
+                                    cleanupLocalMediaUiState()
+                                    app.sessionManager.endSession()
+                                },
+                                onBackHomeClick = {
+                                    cleanupLocalMediaUiState()
+                                    app.sessionManager.returnToHome()
+                                },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -276,10 +327,48 @@ class MainActivity : ComponentActivity() {
         ) == PackageManager.PERMISSION_GRANTED
 
         if (granted) {
-            micPermissionPermanentlyDenied = false
+            mediaPermissionPermanentlyDenied = false
             beginVoiceRecording()
         } else {
             showMicRationaleDialog = true
+        }
+    }
+
+    private fun handleOpenCameraButtonClick() {
+        if (!PhotoMediaHelper.hasCameraHardware(this)) {
+            app.sessionManager.reportUiError(getString(R.string.camera_unavailable_message))
+            return
+        }
+        val granted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.CAMERA,
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (granted) {
+            mediaPermissionPermanentlyDenied = false
+            app.voiceNotePlayer.stop()
+            showCameraScreen = true
+        } else {
+            showCameraRationaleDialog = true
+        }
+    }
+
+    private fun sendCapturedPhoto(captured: CapturedPhotoPreview) {
+        val sourceFile = File(captured.filePath)
+        val metadata = AttachmentMetadata(
+            id = UUID.randomUUID().toString(),
+            fileName = "foto_${System.currentTimeMillis()}.jpg",
+            mimeType = "image/jpeg",
+            sizeBytes = captured.sizeBytes,
+            kind = AttachmentKind.PHOTO,
+        )
+        app.sessionManager.sendAttachment(metadata) { destFile ->
+            FileInputStream(sourceFile).use { input ->
+                FileOutputStream(destFile).use { output ->
+                    input.copyTo(output)
+                }
+            }
+            app.tempStorageManager.deleteTempFile(sourceFile.absolutePath)
         }
     }
 
@@ -366,6 +455,9 @@ class MainActivity : ComponentActivity() {
 
     private fun cleanupLocalMediaUiState() {
         app.voiceNotePlayer.stop()
+        showCameraScreen = false
+        showCameraRationaleDialog = false
+        showMicRationaleDialog = false
         if (isRecordingVoiceNote) {
             isRecordingVoiceNote = false
             lifecycleScope.launch(Dispatchers.IO) {
@@ -380,7 +472,6 @@ class MainActivity : ComponentActivity() {
             }
         }
         pendingOutgoingFile = null
-        showMicRationaleDialog = false
     }
 
     private fun launchRoleStart(role: SessionRole) {

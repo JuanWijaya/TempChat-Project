@@ -1,7 +1,10 @@
 package com.tempchat.app.ui.session
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,18 +39,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.tempchat.app.R
+import com.tempchat.app.media.PhotoMediaHelper
 import com.tempchat.app.media.VoiceNoteRecorder
 import com.tempchat.app.media.VoicePlaybackState
 import com.tempchat.app.protocol.AttachmentKind
@@ -63,11 +74,18 @@ import com.tempchat.app.transfer.AttachmentFileHelper
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 data class VoiceNotePreviewUi(
     val filePath: String,
     val durationMillis: Long,
     val sizeBytes: Long,
+)
+
+private data class PhotoViewerTarget(
+    val filePath: String,
+    val title: String,
 )
 
 @Composable
@@ -77,15 +95,19 @@ fun ConnectedSessionScreen(
     isRecordingVoiceNote: Boolean,
     recordingElapsedMillis: Long,
     showMicRationaleDialog: Boolean,
-    micPermissionPermanentlyDenied: Boolean,
+    showCameraRationaleDialog: Boolean,
+    mediaPermissionPermanentlyDenied: Boolean,
     pendingVoiceNotePreview: VoiceNotePreviewUi?,
     pendingAttachmentPreview: AttachmentMetadata?,
     onConfirmMicRationale: () -> Unit,
     onDismissMicRationale: () -> Unit,
+    onConfirmCameraRationale: () -> Unit,
+    onDismissCameraRationale: () -> Unit,
     onOpenSettingsClick: () -> Unit,
     onStartVoiceRecordClick: () -> Unit,
     onStopVoiceRecordClick: () -> Unit,
     onCancelVoiceRecordClick: () -> Unit,
+    onOpenCameraClick: () -> Unit,
     onToggleVoicePlayClick: (itemId: String, filePath: String, fallbackDurationMillis: Long) -> Unit,
     onConfirmSendVoiceNote: () -> Unit,
     onDiscardVoiceNotePreview: () -> Unit,
@@ -102,11 +124,19 @@ fun ConnectedSessionScreen(
 ) {
     var showEndConfirmDialog by rememberSaveable { mutableStateOf(false) }
     var draftMessage by rememberSaveable { mutableStateOf("") }
+    var activePhotoViewer by rememberSaveable { mutableStateOf<String?>(null) }
+    var activePhotoViewerTitle by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
 
     LaunchedEffect(uiState.timelineItems.size) {
         if (uiState.timelineItems.isNotEmpty()) {
             listState.animateScrollToItem(uiState.timelineItems.lastIndex)
+        }
+    }
+
+    LaunchedEffect(uiState.connectionStatus) {
+        if (uiState.connectionStatus != ConnectionStatus.CONNECTED) {
+            activePhotoViewer = null
         }
     }
 
@@ -156,7 +186,7 @@ fun ConnectedSessionScreen(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onErrorContainer,
                                     )
-                                    if (micPermissionPermanentlyDenied) {
+                                    if (mediaPermissionPermanentlyDenied) {
                                         TextButton(
                                             onClick = onOpenSettingsClick,
                                             modifier = Modifier.heightIn(min = 44.dp),
@@ -235,6 +265,10 @@ fun ConnectedSessionScreen(
                                                     item.metadata.durationMillis ?: 0L,
                                                 )
                                             },
+                                            onOpenPhoto = { path ->
+                                                activePhotoViewer = path
+                                                activePhotoViewerTitle = item.metadata.fileName
+                                            },
                                             onAccept = { onAcceptAttachment(item.id) },
                                             onReject = { onRejectAttachment(item.id) },
                                             onCancel = { onCancelTransfer(item.id) },
@@ -257,6 +291,7 @@ fun ConnectedSessionScreen(
                                 onDraftChange = { draftMessage = it },
                                 onPickFileClick = onPickFileClick,
                                 onRecordVoiceNoteClick = onStartVoiceRecordClick,
+                                onOpenCameraClick = onOpenCameraClick,
                                 onSend = {
                                     val trimmed = draftMessage.trim()
                                     if (trimmed.isNotEmpty()) {
@@ -313,36 +348,20 @@ fun ConnectedSessionScreen(
     }
 
     if (showMicRationaleDialog) {
-        AlertDialog(
-            onDismissRequest = onDismissMicRationale,
-            title = {
-                Text(
-                    text = stringResource(R.string.mic_rationale_title),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            },
-            text = {
-                Text(
-                    text = stringResource(R.string.mic_rationale_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = onDismissMicRationale,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(text = stringResource(R.string.action_cancel))
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = onConfirmMicRationale,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(text = stringResource(R.string.action_continue))
-                }
-            },
+        PermissionExplanationDialog(
+            title = stringResource(R.string.mic_rationale_title),
+            body = stringResource(R.string.mic_rationale_body),
+            onConfirm = onConfirmMicRationale,
+            onDismiss = onDismissMicRationale,
+        )
+    }
+
+    if (showCameraRationaleDialog) {
+        PermissionExplanationDialog(
+            title = stringResource(R.string.camera_rationale_title),
+            body = stringResource(R.string.camera_rationale_body),
+            onConfirm = onConfirmCameraRationale,
+            onDismiss = onDismissCameraRationale,
         )
     }
 
@@ -367,6 +386,14 @@ fun ConnectedSessionScreen(
             metadata = pendingAttachmentPreview,
             onConfirmSend = onConfirmSendAttachment,
             onDismiss = onDismissAttachmentPreview,
+        )
+    }
+
+    val viewerPath = activePhotoViewer
+    if (viewerPath != null) {
+        PhotoFullViewerDialog(
+            target = PhotoViewerTarget(viewerPath, activePhotoViewerTitle),
+            onDismiss = { activePhotoViewer = null },
         )
     }
 
@@ -576,6 +603,7 @@ private fun AttachmentCardBubble(
     canAcceptNewTransfer: Boolean,
     playbackState: VoicePlaybackState,
     onToggleVoicePlay: (String) -> Unit,
+    onOpenPhoto: (String) -> Unit,
     onAccept: () -> Unit,
     onReject: () -> Unit,
     onCancel: () -> Unit,
@@ -716,6 +744,12 @@ private fun AttachmentCardBubble(
                                 playbackState = playbackState,
                                 onTogglePlay = { onToggleVoicePlay(tempPath) },
                             )
+                        } else if (item.metadata.kind == AttachmentKind.PHOTO && !tempPath.isNullOrBlank()) {
+                            PhotoInlineThumbnail(
+                                filePath = tempPath,
+                                fileName = item.metadata.fileName,
+                                onClick = { onOpenPhoto(tempPath) },
+                            )
                         }
                         Text(
                             text = "${stringResource(R.string.attachment_status_completed)} · ${formatMessageTime(item.timestampMillis)}",
@@ -747,6 +781,117 @@ private fun AttachmentCardBubble(
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhotoInlineThumbnail(
+    filePath: String,
+    fileName: String,
+    onClick: () -> Unit,
+) {
+    val bitmap by produceState<Bitmap?>(initialValue = null, key1 = filePath) {
+        value = withContext(Dispatchers.IO) {
+            PhotoMediaHelper.decodeSampledBitmap(filePath, 640)
+        }
+    }
+    val loaded = bitmap
+    if (loaded != null) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Image(
+                bitmap = loaded.asImageBitmap(),
+                contentDescription = fileName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 120.dp, max = 210.dp)
+                    .clip(MaterialTheme.shapes.medium)
+                    .clickable(role = Role.Button, onClick = onClick),
+            )
+            Text(
+                text = stringResource(R.string.photo_tap_to_view),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    } else {
+        Text(
+            text = stringResource(R.string.photo_unreadable),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun PhotoFullViewerDialog(
+    target: PhotoViewerTarget,
+    onDismiss: () -> Unit,
+) {
+    val bitmap by produceState<Bitmap?>(initialValue = null, key1 = target.filePath) {
+        value = withContext(Dispatchers.IO) {
+            PhotoMediaHelper.decodeSampledBitmap(target.filePath, 1600)
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = target.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.heightIn(min = 44.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_close),
+                        color = Color.White,
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                val loaded = bitmap
+                if (loaded != null) {
+                    Image(
+                        bitmap = loaded.asImageBitmap(),
+                        contentDescription = target.title,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.photo_unreadable),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White,
+                    )
                 }
             }
         }
@@ -873,11 +1018,13 @@ private fun ChatComposerBar(
     onDraftChange: (String) -> Unit,
     onPickFileClick: () -> Unit,
     onRecordVoiceNoteClick: () -> Unit,
+    onOpenCameraClick: () -> Unit,
     onSend: () -> Unit,
 ) {
     val canSend = draftText.isNotBlank()
     val attachFileDescription = stringResource(R.string.action_attach_file)
     val recordVnDescription = stringResource(R.string.action_record_vn)
+    val openCameraDescription = stringResource(R.string.action_open_camera)
 
     Column(
         modifier = Modifier
@@ -956,8 +1103,63 @@ private fun ChatComposerBar(
                     style = MaterialTheme.typography.labelMedium,
                 )
             }
+
+            OutlinedButton(
+                onClick = onOpenCameraClick,
+                enabled = mediaAttachEnabled,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 44.dp)
+                    .semantics { contentDescription = openCameraDescription },
+            ) {
+                Text(
+                    text = openCameraDescription,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun PermissionExplanationDialog(
+    title: String,
+    body: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+            )
+        },
+        text = {
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(text = stringResource(R.string.action_continue))
+            }
+        },
+    )
 }
 
 @Composable

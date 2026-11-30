@@ -17,8 +17,9 @@
     <string name="action_end_session">Akhiri sesi</string>
     <string name="action_confirm_yes">Ya, akhiri</string>
     <string name="action_send">Kirim</string>
-    <string name="action_attach_file">Kirim file</string>
-    <string name="action_record_vn">Rekam VN</string>
+    <string name="action_attach_file">File</string>
+    <string name="action_record_vn">VN</string>
+    <string name="action_open_camera">Kamera</string>
     <string name="action_stop_vn">Selesai rekam</string>
     <string name="action_discard">Buang</string>
     <string name="action_play">Putar</string>
@@ -26,6 +27,9 @@
     <string name="action_accept_transfer">Terima</string>
     <string name="action_reject_transfer">Tolak</string>
     <string name="action_cancel_transfer">Batalkan</string>
+    <string name="action_take_photo">Ambil foto</string>
+    <string name="action_switch_camera">Balik kamera</string>
+    <string name="action_retake_photo">Ulangi</string>
 
     <string name="status_label">Status sesi</string>
     <string name="status_idle">Siap memulai sesi baru</string>
@@ -53,6 +57,18 @@
     <string name="mic_denied_message">Izin mikrofon ditolak. Berikan izin mikrofon agar dapat merekam voice note.</string>
     <string name="mic_permanently_denied_message">Izin mikrofon ditolak permanen. Buka Pengaturan aplikasi untuk mengaktifkan izin Mikrofon.</string>
 
+    <string name="camera_rationale_title">Izin kamera diperlukan</string>
+    <string name="camera_rationale_body">TempChat membutuhkan izin Kamera agar Anda dapat mengambil foto langsung di dalam aplikasi. Foto hanya dikirim setelah Anda mempratinjau dan menekan Kirim.</string>
+    <string name="camera_denied_message">Izin kamera ditolak. Berikan izin kamera untuk mengambil foto.</string>
+    <string name="camera_permanently_denied_message">Izin kamera ditolak permanen. Buka Pengaturan aplikasi untuk mengaktifkan izin Kamera.</string>
+    <string name="camera_unavailable_message">Kamera tidak tersedia pada perangkat ini.</string>
+    <string name="camera_bind_failed_message">Kamera gagal dibuka. Pastikan kamera tidak sedang digunakan aplikasi lain.</string>
+    <string name="camera_capture_failed_message">Gagal mengambil foto. Silakan coba lagi.</string>
+    <string name="camera_preview_title">Pratinjau foto</string>
+    <string name="camera_preview_note">Foto baru akan dikirim setelah Anda menekan Kirim.</string>
+    <string name="photo_tap_to_view">Ketuk foto untuk melihat ukuran penuh</string>
+    <string name="photo_unreadable">Foto sementara tidak dapat ditampilkan.</string>
+
     <string name="host_waiting_title">Menunggu peserta bergabung</string>
     <string name="host_waiting_body">Pastikan Bluetooth aktif dan tekan tombol di bawah bila perangkat lawan belum menemukan ponsel ini. Minta rekan Anda memilih Gabung sesi di TempChat.</string>
 
@@ -64,7 +80,7 @@
     <string name="join_connecting_to">Menghubungkan ke %1$s...</string>
 
     <string name="chat_empty_title">Sesi tersambung dengan %1$s</string>
-    <string name="chat_empty_body">Belum ada pesan. Kirim teks, rekam voice note, atau pilih file untuk memulai. Semua isi sesi hanya tersimpan sementara dan akan dihapus saat sesi berakhir.</string>
+    <string name="chat_empty_body">Belum ada pesan. Kirim teks, rekam voice note, ambil foto, atau pilih file untuk memulai. Semua isi sesi hanya tersimpan sementara dan akan dihapus saat sesi berakhir.</string>
     <string name="chat_input_placeholder">Tulis pesan sementara...</string>
     <string name="chat_sender_local">Anda</string>
     <string name="chat_status_sending">Mengirim...</string>

@@ -7,6 +7,9 @@
     <uses-feature
         android:name="android.hardware.microphone"
         android:required="false" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
 
     <!-- Android 10-11 (API 29-30) Bluetooth Classic and discovery permissions -->
     <uses-permission
@@ -26,8 +29,9 @@
         android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
 
-    <!-- Voice note recording permission (requested only when user starts VN) -->
+    <!-- Voice note and in-app camera permissions (requested only when used) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.CAMERA" />
 
     <application
         android:name=".TempChatApp"

@@ -247,6 +247,52 @@ class AttachmentTransferTest {
         }
     }
 
+    @Test
+    fun photoAttachmentStreamsAfterAcceptAndDeletesOnDisconnect() {
+        val sandbox = Files.createTempDirectory("tempchat_photo_test").toFile()
+        try {
+            val storage = TempStorageManager(File(sandbox, "files"), File(sandbox, "cache"))
+            val controller = RecordingBluetoothController()
+            val manager = SessionManager(storage, controller, Dispatchers.Unconfined)
+
+            manager.startRoleEntry(SessionRole.HOST, hasRequiredPermissions = true)
+            controller.emit(BluetoothTransportEvent.Connected("Peer Phone"))
+
+            val jpegHeaderBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
+            val photoBytes = ByteArray(18_000) { idx ->
+                if (idx < jpegHeaderBytes.size) jpegHeaderBytes[idx] else (idx % 127).toByte()
+            }
+            val photoMeta = AttachmentMetadata(
+                id = "photo-1",
+                fileName = "foto_uji.jpg",
+                mimeType = "image/jpeg",
+                sizeBytes = photoBytes.size.toLong(),
+                kind = AttachmentKind.PHOTO,
+            )
+
+            manager.sendAttachment(photoMeta) { dest -> dest.writeBytes(photoBytes) }
+            val waiting = manager.uiState.value.timelineItems.single() as AttachmentMessageItem
+            assertEquals(AttachmentKind.PHOTO, waiting.metadata.kind)
+            assertEquals(AttachmentTransferStatus.WAITING_ACCEPT, waiting.transferStatus)
+
+            controller.emit(
+                BluetoothTransportEvent.FrameReceived(
+                    AttachmentProtocol.encodeDecision(PacketType.ATTACHMENT_ACCEPT, "photo-1")
+                )
+            )
+            val completed = manager.uiState.value.timelineItems.single() as AttachmentMessageItem
+            assertEquals(AttachmentTransferStatus.COMPLETED, completed.transferStatus)
+            val stagedPath = completed.localTempFilePath
+            assertNotNull(stagedPath)
+            assertTrue(File(stagedPath!!).exists())
+
+            controller.emit(BluetoothTransportEvent.Disconnected(reason = null))
+            assertFalse(File(stagedPath).exists())
+        } finally {
+            sandbox.deleteRecursively()
+        }
+    }
+
     private class RecordingBluetoothController : BluetoothController {
         private val _events = MutableSharedFlow<BluetoothTransportEvent>(extraBufferCapacity = 32)
         override val events: Flow<BluetoothTransportEvent> = _events
