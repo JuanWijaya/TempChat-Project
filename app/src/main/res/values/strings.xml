@@ -131,4 +131,15 @@
     <string name="ended_notice">Sesi telah berakhir. Pesan dan data sementara TempChat sudah dibersihkan.</string>
     <string name="end_session_confirm_title">Akhiri sesi?</string>
     <string name="end_session_confirm_body">Perangkat lawan akan diberi tahu bahwa sesi berakhir, pesan serta lampiran sementara dihapus, dan koneksi Bluetooth ditutup.</string>
+
+    <string name="category_gallery">Galeri</string>
+    <string name="category_camera">Kamera</string>
+    <string name="category_contact">Kontak</string>
+    <string name="category_audio">Audio</string>
+    <string name="category_document">Dokumen</string>
+    <string name="action_pick_emoji">Pilih emoji</string>
+    <string name="contact_dialog_title">Kirim Kontak</string>
+    <string name="contact_name_label">Nama kontak</string>
+    <string name="contact_phone_label">Nomor telepon</string>
+    <string name="contact_action_send">Kirim Kontak</string>
 </resources>

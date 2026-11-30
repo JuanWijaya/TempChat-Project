@@ -508,6 +508,138 @@ fun FileGlyph(color: Color, modifier: Modifier = Modifier) {
 }
 
 @Composable
+fun SmileGlyph(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.size(20.dp)) {
+        val w = size.width
+        val h = size.height
+        val stroke = 1.8.dp.toPx()
+        drawCircle(
+            color = color,
+            radius = w * 0.40f,
+            center = Offset(w * 0.5f, h * 0.5f),
+            style = Stroke(width = stroke),
+        )
+        drawCircle(
+            color = color,
+            radius = w * 0.05f,
+            center = Offset(w * 0.38f, h * 0.42f),
+        )
+        drawCircle(
+            color = color,
+            radius = w * 0.05f,
+            center = Offset(w * 0.62f, h * 0.42f),
+        )
+        val smilePath = Path().apply {
+            moveTo(w * 0.33f, h * 0.58f)
+            quadraticTo(w * 0.5f, h * 0.74f, w * 0.67f, h * 0.58f)
+        }
+        drawPath(
+            path = smilePath,
+            color = color,
+            style = Stroke(width = stroke, cap = StrokeCap.Round),
+        )
+    }
+}
+
+@Composable
+fun GalleryGlyph(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.size(20.dp)) {
+        val w = size.width
+        val h = size.height
+        val stroke = 1.8.dp.toPx()
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(w * 0.14f, h * 0.16f),
+            size = Size(w * 0.72f, h * 0.68f),
+            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+            style = Stroke(width = stroke),
+        )
+        drawCircle(
+            color = color,
+            radius = w * 0.07f,
+            center = Offset(w * 0.34f, h * 0.36f),
+        )
+        val mountains = Path().apply {
+            moveTo(w * 0.18f, h * 0.72f)
+            lineTo(w * 0.42f, h * 0.46f)
+            lineTo(w * 0.60f, h * 0.64f)
+            lineTo(w * 0.70f, h * 0.54f)
+            lineTo(w * 0.82f, h * 0.72f)
+        }
+        drawPath(
+            path = mountains,
+            color = color,
+            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+    }
+}
+
+@Composable
+fun ContactGlyph(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.size(20.dp)) {
+        val w = size.width
+        val h = size.height
+        val stroke = 1.8.dp.toPx()
+        drawCircle(
+            color = color,
+            radius = w * 0.20f,
+            center = Offset(w * 0.5f, h * 0.34f),
+            style = Stroke(width = stroke),
+        )
+        val shoulders = Path().apply {
+            moveTo(w * 0.22f, h * 0.82f)
+            quadraticTo(w * 0.26f, h * 0.58f, w * 0.5f, h * 0.58f)
+            quadraticTo(w * 0.74f, h * 0.58f, w * 0.78f, h * 0.82f)
+        }
+        drawPath(
+            path = shoulders,
+            color = color,
+            style = Stroke(width = stroke, cap = StrokeCap.Round),
+        )
+    }
+}
+
+@Composable
+fun AudioGlyph(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.size(20.dp)) {
+        val w = size.width
+        val h = size.height
+        val stroke = 1.8.dp.toPx()
+        drawCircle(
+            color = color,
+            radius = w * 0.10f,
+            center = Offset(w * 0.34f, h * 0.72f),
+        )
+        drawCircle(
+            color = color,
+            radius = w * 0.10f,
+            center = Offset(w * 0.70f, h * 0.62f),
+        )
+        drawLine(
+            color = color,
+            start = Offset(w * 0.42f, h * 0.72f),
+            end = Offset(w * 0.42f, h * 0.26f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = color,
+            start = Offset(w * 0.78f, h * 0.62f),
+            end = Offset(w * 0.78f, h * 0.16f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = color,
+            start = Offset(w * 0.42f, h * 0.26f),
+            end = Offset(w * 0.78f, h * 0.16f),
+            strokeWidth = stroke * 1.8f,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+@Composable
 fun ThemeToggleButton(
     isDarkTheme: Boolean,
     onToggle: () -> Unit,

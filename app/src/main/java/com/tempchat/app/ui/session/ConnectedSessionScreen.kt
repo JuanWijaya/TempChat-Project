@@ -12,12 +12,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -42,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -74,15 +79,20 @@ import com.tempchat.app.session.MessageSender
 import com.tempchat.app.session.SessionUiState
 import com.tempchat.app.session.TextMessageItem
 import com.tempchat.app.transfer.AttachmentFileHelper
+import com.tempchat.app.ui.components.AudioGlyph
 import com.tempchat.app.ui.components.CameraGlyph
 import com.tempchat.app.ui.components.CircleIconButton
+import com.tempchat.app.ui.components.ContactGlyph
 import com.tempchat.app.ui.components.FileGlyph
+import com.tempchat.app.ui.components.GalleryGlyph
 import com.tempchat.app.ui.components.MicGlyph
 import com.tempchat.app.ui.components.PauseGlyph
 import com.tempchat.app.ui.components.PlayGlyph
 import com.tempchat.app.ui.components.PlusGlyph
 import com.tempchat.app.ui.components.SendGlyph
+import com.tempchat.app.ui.components.SmileGlyph
 import com.tempchat.app.ui.components.TempChatBackdrop
+import com.tempchat.app.ui.components.ThemeToggleButton
 import com.tempchat.app.ui.components.VoiceWaveformBars
 import com.tempchat.app.ui.theme.TempChatThemeTokens
 import java.text.SimpleDateFormat
@@ -106,6 +116,8 @@ private data class PhotoViewerTarget(
 fun ConnectedSessionScreen(
     uiState: SessionUiState,
     playbackState: VoicePlaybackState,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
     isRecordingVoiceNote: Boolean,
     recordingElapsedMillis: Long,
     showMicRationaleDialog: Boolean,
@@ -128,6 +140,10 @@ fun ConnectedSessionScreen(
     onConfirmSendAttachment: () -> Unit,
     onDismissAttachmentPreview: () -> Unit,
     onPickFileClick: () -> Unit,
+    onPickGalleryClick: () -> Unit = onPickFileClick,
+    onPickContactClick: () -> Unit = onPickFileClick,
+    onPickAudioClick: () -> Unit = onPickFileClick,
+    onPickDocumentClick: () -> Unit = onPickFileClick,
     onSendTextClick: (String) -> Unit,
     onAcceptAttachment: (String) -> Unit,
     onRejectAttachment: (String) -> Unit,
@@ -139,6 +155,7 @@ fun ConnectedSessionScreen(
 ) {
     var showEndConfirmDialog by rememberSaveable { mutableStateOf(false) }
     var showAttachmentMenu by rememberSaveable { mutableStateOf(false) }
+    var showEmojiPicker by rememberSaveable { mutableStateOf(false) }
     var draftMessage by rememberSaveable { mutableStateOf("") }
     var activePhotoViewer by rememberSaveable { mutableStateOf<String?>(null) }
     var activePhotoViewerTitle by rememberSaveable { mutableStateOf("") }
@@ -154,6 +171,7 @@ fun ConnectedSessionScreen(
         if (uiState.connectionStatus != ConnectionStatus.CONNECTED) {
             activePhotoViewer = null
             showAttachmentMenu = false
+            showEmojiPicker = false
         }
     }
 
@@ -179,6 +197,8 @@ fun ConnectedSessionScreen(
                 ) {
                     SessionHeaderBar(
                         uiState = uiState,
+                        isDarkTheme = isDarkTheme,
+                        onToggleTheme = onToggleTheme,
                         onEndSessionClick = { showEndConfirmDialog = true },
                     )
 
@@ -298,17 +318,45 @@ fun ConnectedSessionScreen(
                             }
 
                             if (showAttachmentMenu && !isRecordingVoiceNote) {
-                                AttachmentPickerSheetRow(
+                                AttachmentCategorySheet(
                                     enabled = !uiState.isStagingAttachment && pendingVoiceNotePreview == null,
-                                    onPickFileClick = {
+                                    onPickGalleryClick = {
                                         showAttachmentMenu = false
-                                        onPickFileClick()
+                                        onPickGalleryClick()
                                     },
                                     onOpenCameraClick = {
                                         showAttachmentMenu = false
                                         onOpenCameraClick()
                                     },
+                                    onPickContactClick = {
+                                        showAttachmentMenu = false
+                                        onPickContactClick()
+                                    },
+                                    onPickAudioClick = {
+                                        showAttachmentMenu = false
+                                        onPickAudioClick()
+                                    },
+                                    onPickDocumentClick = {
+                                        showAttachmentMenu = false
+                                        onPickDocumentClick()
+                                    },
                                     onDismiss = { showAttachmentMenu = false },
+                                )
+                            }
+
+                            if (showEmojiPicker && !isRecordingVoiceNote) {
+                                EmojiPickerPalette(
+                                    onSelectEmoji = { emoji ->
+                                        draftMessage += emoji
+                                    },
+                                    onBackspace = {
+                                        if (draftMessage.isNotEmpty()) {
+                                            val lastCodePoint = draftMessage.codePointBefore(draftMessage.length)
+                                            val charCount = Character.charCount(lastCodePoint)
+                                            draftMessage = draftMessage.dropLast(charCount)
+                                        }
+                                    },
+                                    onClose = { showEmojiPicker = false },
                                 )
                             }
 
@@ -323,16 +371,31 @@ fun ConnectedSessionScreen(
                                     draftText = draftMessage,
                                     mediaAttachEnabled = !uiState.isStagingAttachment && pendingVoiceNotePreview == null,
                                     attachmentMenuOpen = showAttachmentMenu,
+                                    emojiPickerOpen = showEmojiPicker,
                                     onDraftChange = { draftMessage = it },
-                                    onToggleAttachmentMenu = { showAttachmentMenu = !showAttachmentMenu },
+                                    onToggleAttachmentMenu = {
+                                        showAttachmentMenu = !showAttachmentMenu
+                                        if (showAttachmentMenu) showEmojiPicker = false
+                                    },
+                                    onToggleEmojiPicker = {
+                                        showEmojiPicker = !showEmojiPicker
+                                        if (showEmojiPicker) showAttachmentMenu = false
+                                    },
+                                    onOpenCameraClick = {
+                                        showAttachmentMenu = false
+                                        showEmojiPicker = false
+                                        onOpenCameraClick()
+                                    },
                                     onRecordVoiceNoteClick = {
                                         showAttachmentMenu = false
+                                        showEmojiPicker = false
                                         onStartVoiceRecordClick()
                                     },
                                     onSend = {
                                         val trimmed = draftMessage.trim()
                                         if (trimmed.isNotEmpty()) {
                                             showAttachmentMenu = false
+                                            showEmojiPicker = false
                                             onSendTextClick(trimmed)
                                             draftMessage = ""
                                         }
@@ -481,6 +544,8 @@ fun ConnectedSessionScreen(
 @Composable
 private fun SessionHeaderBar(
     uiState: SessionUiState,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
     onEndSessionClick: () -> Unit,
 ) {
     val statusText = when (uiState.connectionStatus) {
@@ -544,18 +609,28 @@ private fun SessionHeaderBar(
                 }
             }
 
-            if (uiState.connectionStatus == ConnectionStatus.CONNECTED) {
-                OutlinedButton(
-                    onClick = onEndSessionClick,
-                    shape = RoundedCornerShape(20.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.7f)),
-                    modifier = Modifier.heightIn(min = 44.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_end_session),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemeToggleButton(
+                    isDarkTheme = isDarkTheme,
+                    onToggle = onToggleTheme,
+                )
+
+                if (uiState.connectionStatus == ConnectionStatus.CONNECTED) {
+                    OutlinedButton(
+                        onClick = onEndSessionClick,
+                        shape = RoundedCornerShape(20.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.7f)),
+                        modifier = Modifier.heightIn(min = 44.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_end_session),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
             }
         }
@@ -653,10 +728,14 @@ private fun AttachmentCardBubble(
 ) {
     val isLocal = item.sender == MessageSender.LOCAL
     val senderLabel = if (isLocal) stringResource(R.string.chat_sender_local) else peerName
-    val kindLabel = when (item.metadata.kind) {
-        AttachmentKind.FILE -> "File"
-        AttachmentKind.VOICE_NOTE -> "Voice note"
-        AttachmentKind.PHOTO -> "Foto"
+    val isContact = item.metadata.fileName.endsWith(".vcf", ignoreCase = true) ||
+            item.metadata.mimeType.contains("vcard")
+    val kindLabel = when {
+        isContact -> stringResource(R.string.category_contact)
+        item.metadata.kind == AttachmentKind.FILE -> "File"
+        item.metadata.kind == AttachmentKind.VOICE_NOTE -> "Voice note"
+        item.metadata.kind == AttachmentKind.PHOTO -> "Foto"
+        else -> "File"
     }
     val sizeText = AttachmentFileHelper.formatByteSize(item.metadata.sizeBytes)
     val durationLabel = item.metadata.durationMillis?.let {
@@ -1241,77 +1320,245 @@ private fun VoiceRecordingBar(
 }
 
 @Composable
-private fun AttachmentPickerSheetRow(
+private fun AttachmentCategorySheet(
     enabled: Boolean,
-    onPickFileClick: () -> Unit,
+    onPickGalleryClick: () -> Unit,
     onOpenCameraClick: () -> Unit,
+    onPickContactClick: () -> Unit,
+    onPickAudioClick: () -> Unit,
+    onPickDocumentClick: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val extended = TempChatThemeTokens.extended
     Surface(
         modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 4.dp,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.action_attach_menu),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.heightIn(min = 36.dp),
+                ) {
+                    Text(text = stringResource(R.string.action_close))
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AttachmentPillItem(
+                    label = stringResource(R.string.category_gallery),
+                    iconColor = Color(0xFF3B82F6),
+                    lightBg = Color(0xFFDBEAFE),
+                    enabled = enabled,
+                    onClick = onPickGalleryClick,
+                ) {
+                    GalleryGlyph(color = Color(0xFF3B82F6), modifier = Modifier.size(22.dp))
+                }
+                AttachmentPillItem(
+                    label = stringResource(R.string.category_camera),
+                    iconColor = Color(0xFFE11D48),
+                    lightBg = Color(0xFFFFE4E6),
+                    enabled = enabled,
+                    onClick = onOpenCameraClick,
+                ) {
+                    CameraGlyph(color = Color(0xFFE11D48), modifier = Modifier.size(22.dp))
+                }
+                AttachmentPillItem(
+                    label = stringResource(R.string.category_contact),
+                    iconColor = Color(0xFF0284C7),
+                    lightBg = Color(0xFFE0F2FE),
+                    enabled = enabled,
+                    onClick = onPickContactClick,
+                ) {
+                    ContactGlyph(color = Color(0xFF0284C7), modifier = Modifier.size(22.dp))
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AttachmentPillItem(
+                    label = stringResource(R.string.category_audio),
+                    iconColor = Color(0xFF7C3AED),
+                    lightBg = Color(0xFFEDE9FE),
+                    enabled = enabled,
+                    onClick = onPickAudioClick,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                ) {
+                    AudioGlyph(color = Color(0xFF7C3AED), modifier = Modifier.size(22.dp))
+                }
+                AttachmentPillItem(
+                    label = stringResource(R.string.category_document),
+                    iconColor = Color(0xFF9333EA),
+                    lightBg = Color(0xFFF3E8FF),
+                    enabled = enabled,
+                    onClick = onPickDocumentClick,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                ) {
+                    FileGlyph(color = Color(0xFF9333EA), modifier = Modifier.size(22.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AttachmentPillItem(
+    label: String,
+    iconColor: Color,
+    lightBg: Color,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: @Composable () -> Unit,
+) {
+    val extended = TempChatThemeTokens.extended
+    val containerColor = if (extended.obsidianSurface.red < 0.2f) {
+        iconColor.copy(alpha = 0.22f)
+    } else {
+        lightBg
+    }
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = containerColor,
+            border = BorderStroke(1.dp, iconColor.copy(alpha = 0.4f)),
+            modifier = Modifier.size(width = 66.dp, height = 44.dp),
+            shadowElevation = 1.dp,
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                icon()
+            }
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Composable
+private fun EmojiPickerPalette(
+    onSelectEmoji: (String) -> Unit,
+    onBackspace: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val emojis = remember {
+        listOf(
+            "😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂",
+            "🙂", "🙃", "😉", "😊", "😇", "🥰", "😍", "🤩",
+            "😘", "😋", "😛", "😜", "🤪", "😝", "🤗", "🤭",
+            "🤫", "🤔", "🤐", "🤨", "😐", "😏", "😒", "🙄",
+            "😬", "😔", "😪", "🤤", "😴", "😷", "🤒", "🤕",
+            "🤢", "🤮", "🥵", "🥶", "🥴", "😵", "🤯", "🥳",
+            "😎", "🤓", "🧐", "🥺", "😭", "😤", "😡", "🤬",
+            "👍", "👎", "👊", "✊", "👏", "🙌", "🙏", "💪",
+            "✌️", "🤞", "🤟", "🤘", "🤙", "❤️", "🧡", "💛",
+            "💚", "💙", "💜", "🖤", "🤍", "💔", "❣️", "🔥",
+            "✨", "⭐", "🌟", "💥", "💯", "🎉", "🎊", "🎈",
+            "🎂", "☕", "🍕", "🍔", "🍟", "🚀", "📱", "📷"
+        )
+    }
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = 4.dp,
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Surface(
-                onClick = onPickFileClick,
-                enabled = enabled,
-                shape = RoundedCornerShape(16.dp),
-                color = extended.softIconSurface,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 52.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                Text(
+                    text = stringResource(R.string.action_pick_emoji),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    FileGlyph(color = MaterialTheme.colorScheme.primary)
-                    Text(
-                        text = stringResource(R.string.action_attach_file),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    TextButton(
+                        onClick = onBackspace,
+                        modifier = Modifier.heightIn(min = 36.dp),
+                    ) {
+                        Text(text = "⌫ Hapus", style = MaterialTheme.typography.labelMedium)
+                    }
+                    TextButton(
+                        onClick = onClose,
+                        modifier = Modifier.heightIn(min = 36.dp),
+                    ) {
+                        Text(text = stringResource(R.string.action_close))
+                    }
                 }
             }
 
-            Surface(
-                onClick = onOpenCameraClick,
-                enabled = enabled,
-                shape = RoundedCornerShape(16.dp),
-                color = extended.softIconSurface,
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(8),
                 modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 52.dp),
+                    .fillMaxWidth()
+                    .height(180.dp),
+                contentPadding = PaddingValues(bottom = 6.dp),
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    CameraGlyph(color = MaterialTheme.colorScheme.primary)
-                    Text(
-                        text = stringResource(R.string.action_open_camera),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                items(emojis) { emoji ->
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .clickable { onSelectEmoji(emoji) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = emoji,
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                    }
                 }
-            }
-
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(text = stringResource(R.string.action_close))
             }
         }
     }
@@ -1322,13 +1569,18 @@ private fun FloatingPillComposerBar(
     draftText: String,
     mediaAttachEnabled: Boolean,
     attachmentMenuOpen: Boolean,
+    emojiPickerOpen: Boolean,
     onDraftChange: (String) -> Unit,
     onToggleAttachmentMenu: () -> Unit,
+    onToggleEmojiPicker: () -> Unit,
+    onOpenCameraClick: () -> Unit,
     onRecordVoiceNoteClick: () -> Unit,
     onSend: () -> Unit,
 ) {
     val hasText = draftText.isNotBlank()
     val attachDescription = stringResource(R.string.action_attach_menu)
+    val emojiDescription = stringResource(R.string.action_pick_emoji)
+    val cameraDescription = stringResource(R.string.action_open_camera)
     val sendDescription = stringResource(R.string.action_send)
     val recordVnDescription = stringResource(R.string.action_record_vn)
     val extended = TempChatThemeTokens.extended
@@ -1342,9 +1594,9 @@ private fun FloatingPillComposerBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 6.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             CircleIconButton(
                 contentDescription = attachDescription,
@@ -1356,9 +1608,23 @@ private fun FloatingPillComposerBar(
                     extended.softIconSurface
                 },
                 borderColor = Color.Transparent,
-                size = 44.dp,
+                size = 40.dp,
             ) {
                 PlusGlyph(color = MaterialTheme.colorScheme.primary)
+            }
+
+            CircleIconButton(
+                contentDescription = emojiDescription,
+                onClick = onToggleEmojiPicker,
+                containerColor = if (emojiPickerOpen) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    extended.softIconSurface
+                },
+                borderColor = Color.Transparent,
+                size = 40.dp,
+            ) {
+                SmileGlyph(color = MaterialTheme.colorScheme.primary)
             }
 
             TextField(
@@ -1389,13 +1655,24 @@ private fun FloatingPillComposerBar(
                 ),
             )
 
+            CircleIconButton(
+                contentDescription = cameraDescription,
+                onClick = onOpenCameraClick,
+                enabled = mediaAttachEnabled,
+                containerColor = extended.softIconSurface,
+                borderColor = Color.Transparent,
+                size = 40.dp,
+            ) {
+                CameraGlyph(color = MaterialTheme.colorScheme.primary)
+            }
+
             if (hasText) {
                 CircleIconButton(
                     contentDescription = sendDescription,
                     onClick = onSend,
                     containerColor = MaterialTheme.colorScheme.primary,
                     borderColor = Color.Transparent,
-                    size = 44.dp,
+                    size = 42.dp,
                 ) {
                     SendGlyph(color = MaterialTheme.colorScheme.onPrimary)
                 }
@@ -1406,7 +1683,7 @@ private fun FloatingPillComposerBar(
                     enabled = mediaAttachEnabled,
                     containerColor = MaterialTheme.colorScheme.primary,
                     borderColor = Color.Transparent,
-                    size = 44.dp,
+                    size = 42.dp,
                 ) {
                     MicGlyph(color = MaterialTheme.colorScheme.onPrimary)
                 }

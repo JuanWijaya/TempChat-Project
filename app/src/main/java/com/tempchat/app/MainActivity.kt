@@ -8,17 +8,31 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
+import android.provider.ContactsContract
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,6 +79,7 @@ class MainActivity : ComponentActivity() {
     private var showCameraScreen by mutableStateOf(false)
     private var showSessionHub by mutableStateOf(false)
     private var isDarkTheme by mutableStateOf(false)
+    private var showManualContactDialog by mutableStateOf(false)
 
     private data class PendingOutgoingFile(
         val metadata: AttachmentMetadata,
@@ -164,21 +179,29 @@ class MainActivity : ComponentActivity() {
     private val openDocumentLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
-        if (uri == null) return@registerForActivityResult
-        lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                AttachmentFileHelper.inspectDocumentUri(contentResolver, uri)
-            }
-            when (result) {
-                is PreparedAttachmentResult.Ready -> {
-                    pendingOutgoingFile = PendingOutgoingFile(result.metadata, result.uri)
-                }
+        handleSelectedUri(uri)
+    }
 
-                is PreparedAttachmentResult.Invalid -> {
-                    app.sessionManager.reportUiError(result.message)
-                }
-            }
+    private val openGalleryLauncher = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        handleSelectedUri(uri)
+    }
+
+    private val openAudioLauncher = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        handleSelectedUri(uri)
+    }
+
+    private val pickContactLauncher = registerForActivityResult(
+        ActivityResultContracts.PickContact()
+    ) { uri ->
+        if (uri == null) {
+            showManualContactDialog = true
+            return@registerForActivityResult
         }
+        handleSelectedContact(uri)
     }
 
     private val createDocumentLauncher = registerForActivityResult(
@@ -290,6 +313,11 @@ class MainActivity : ComponentActivity() {
                             ConnectedSessionScreen(
                                 uiState = uiState,
                                 playbackState = playbackState,
+                                isDarkTheme = isDarkTheme,
+                                onToggleTheme = {
+                                    isDarkTheme = !isDarkTheme
+                                    saveDarkThemePreference(isDarkTheme)
+                                },
                                 isRecordingVoiceNote = isRecordingVoiceNote,
                                 recordingElapsedMillis = recordingElapsedMillis,
                                 showMicRationaleDialog = showMicRationaleDialog,
@@ -331,6 +359,10 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onDismissAttachmentPreview = { pendingOutgoingFile = null },
                                 onPickFileClick = { openDocumentLauncher.launch(arrayOf("*/*")) },
+                                onPickGalleryClick = { openGalleryLauncher.launch("image/*") },
+                                onPickContactClick = { launchContactPicker() },
+                                onPickAudioClick = { openAudioLauncher.launch("audio/*") },
+                                onPickDocumentClick = { openDocumentLauncher.launch(arrayOf("*/*")) },
                                 onSendTextClick = { text -> app.sessionManager.sendTextMessage(text) },
                                 onAcceptAttachment = { id -> app.sessionManager.acceptIncomingAttachment(id) },
                                 onRejectAttachment = { id -> app.sessionManager.rejectIncomingAttachment(id) },
@@ -351,6 +383,56 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+                }
+
+                if (showManualContactDialog) {
+                    var contactName by rememberSaveable { mutableStateOf("") }
+                    var contactPhone by rememberSaveable { mutableStateOf("") }
+                    AlertDialog(
+                        onDismissRequest = { showManualContactDialog = false },
+                        title = {
+                            Text(
+                                text = stringResource(R.string.contact_dialog_title),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                        },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = contactName,
+                                    onValueChange = { contactName = it },
+                                    label = { Text(text = stringResource(R.string.contact_name_label)) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                OutlinedTextField(
+                                    value = contactPhone,
+                                    onValueChange = { contactPhone = it },
+                                    label = { Text(text = stringResource(R.string.contact_phone_label)) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showManualContactDialog = false }) {
+                                Text(text = stringResource(R.string.action_cancel))
+                            }
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    val name = contactName.trim().ifBlank { "Kontak" }
+                                    val phone = contactPhone.trim()
+                                    showManualContactDialog = false
+                                    stageContactAttachment(name, phone)
+                                },
+                                enabled = contactName.isNotBlank() || contactPhone.isNotBlank(),
+                            ) {
+                                Text(text = stringResource(R.string.contact_action_send))
+                            }
+                        },
+                    )
                 }
             }
         }
@@ -567,13 +649,135 @@ class MainActivity : ComponentActivity() {
         return nightMask == Configuration.UI_MODE_NIGHT_YES
     }
 
+    private fun saveDarkThemePreference(darkTheme: Boolean) {
+        getSharedPreferences(THEME_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_DARK_THEME, darkTheme)
+            .apply()
+    }
+
+    private fun handleSelectedUri(uri: Uri?) {
+        if (uri == null) return
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                AttachmentFileHelper.inspectDocumentUri(contentResolver, uri)
+            }
+            when (result) {
+                is PreparedAttachmentResult.Ready -> {
+                    pendingOutgoingFile = PendingOutgoingFile(result.metadata, result.uri)
+                }
+
+                is PreparedAttachmentResult.Invalid -> {
+                    app.sessionManager.reportUiError(result.message)
+                }
+            }
+        }
+    }
+
+    private fun launchContactPicker() {
+        try {
+            pickContactLauncher.launch(null)
+        } catch (_: Exception) {
+            showManualContactDialog = true
+        }
+    }
+
+    private fun handleSelectedContact(uri: Uri) {
+        lifecycleScope.launch {
+            val contactData = withContext(Dispatchers.IO) {
+                extractContactData(uri)
+            }
+            if (contactData != null) {
+                stageContactAttachment(contactData.first, contactData.second)
+            } else {
+                showManualContactDialog = true
+            }
+        }
+    }
+
+    private fun extractContactData(uri: Uri): Pair<String, String>? {
+        var name = ""
+        var phone = ""
+        try {
+            contentResolver.query(
+                uri,
+                arrayOf(
+                    ContactsContract.Contacts._ID,
+                    ContactsContract.Contacts.DISPLAY_NAME,
+                    ContactsContract.Contacts.HAS_PHONE_NUMBER,
+                ),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIdx = cursor.getColumnIndex(ContactsContract.Contacts.DISPLAY_NAME)
+                    if (nameIdx >= 0) name = cursor.getString(nameIdx).orEmpty()
+                    val idIdx = cursor.getColumnIndex(ContactsContract.Contacts._ID)
+                    val hasPhoneIdx = cursor.getColumnIndex(ContactsContract.Contacts.HAS_PHONE_NUMBER)
+                    val id = if (idIdx >= 0) cursor.getString(idIdx) else null
+                    val hasPhone = if (hasPhoneIdx >= 0) cursor.getInt(hasPhoneIdx) > 0 else false
+                    if (hasPhone && id != null) {
+                        contentResolver.query(
+                            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                            arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
+                            "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID} = ?",
+                            arrayOf(id),
+                            null,
+                        )?.use { phoneCursor ->
+                            if (phoneCursor.moveToFirst()) {
+                                val numIdx = phoneCursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                                if (numIdx >= 0) phone = phoneCursor.getString(numIdx).orEmpty()
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Permission restricted or format issue
+        }
+        return if (name.isNotBlank() || phone.isNotBlank()) {
+            Pair(name.ifBlank { "Kontak" }, phone)
+        } else {
+            null
+        }
+    }
+
+    private fun stageContactAttachment(name: String, phone: String) {
+        val cleanName = name.replace(Regex("[^a-zA-Z0-9 _-]"), "").trim().ifBlank { "Kontak" }
+        val cleanPhone = phone.trim()
+        val vcfContent = buildString {
+            appendLine("BEGIN:VCARD")
+            appendLine("VERSION:2.1")
+            appendLine("FN:$cleanName")
+            appendLine("N:;$cleanName;;;")
+            if (cleanPhone.isNotEmpty()) {
+                appendLine("TEL;CELL:$cleanPhone")
+            }
+            appendLine("END:VCARD")
+        }
+        val attachmentId = UUID.randomUUID().toString()
+        val vcfFile = app.tempStorageManager.createTempAttachmentFile(
+            attachmentId = attachmentId,
+            fileName = "Kontak_${cleanName}.vcf",
+            directionPrefix = "out",
+        )
+        vcfFile.writeText(vcfContent)
+        val metadata = AttachmentMetadata(
+            id = attachmentId,
+            fileName = "Kontak - $cleanName.vcf",
+            mimeType = "text/x-vcard",
+            sizeBytes = vcfFile.length(),
+            kind = AttachmentKind.FILE,
+            durationMillis = null,
+        )
+        pendingOutgoingFile = PendingOutgoingFile(metadata, Uri.fromFile(vcfFile))
+    }
+
     private fun toggleAppTheme() {
         val next = !isDarkTheme
         isDarkTheme = next
-        getSharedPreferences(THEME_PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_DARK_THEME, next)
-            .apply()
+        saveDarkThemePreference(next)
     }
 
     companion object {

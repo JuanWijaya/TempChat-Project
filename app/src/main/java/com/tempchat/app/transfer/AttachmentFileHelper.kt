@@ -82,13 +82,19 @@ object AttachmentFileHelper {
         val mimeType = contentResolver.getType(uri)?.takeIf { it.isNotBlank() }
             ?: "application/octet-stream"
 
+        val detectedKind = if (mimeType.startsWith("image/")) {
+            AttachmentKind.PHOTO
+        } else {
+            AttachmentKind.FILE
+        }
+
         return PreparedAttachmentResult.Ready(
             metadata = AttachmentMetadata(
                 id = UUID.randomUUID().toString(),
                 fileName = displayName,
                 mimeType = mimeType,
                 sizeBytes = resolvedSize,
-                kind = AttachmentKind.FILE,
+                kind = detectedKind,
                 durationMillis = null,
             ),
             uri = uri,
@@ -103,8 +109,13 @@ object AttachmentFileHelper {
     ): Long {
         val buffer = ByteArray(AttachmentProtocol.CHUNK_SIZE_BYTES)
         var totalCopied = 0L
-        val input = contentResolver.openInputStream(uri)
-            ?: throw IOException("File sumber tidak dapat dibuka.")
+        val input = if (uri.scheme == ContentResolver.SCHEME_FILE || uri.scheme == null) {
+            val path = uri.path ?: throw IOException("Path file tidak valid.")
+            FileInputStream(File(path))
+        } else {
+            contentResolver.openInputStream(uri)
+                ?: throw IOException("File sumber tidak dapat dibuka.")
+        }
 
         input.use { source ->
             FileOutputStream(destinationFile).use { target ->
