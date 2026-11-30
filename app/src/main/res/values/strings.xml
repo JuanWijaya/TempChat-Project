@@ -17,7 +17,12 @@
     <string name="action_end_session">Akhiri sesi</string>
     <string name="action_confirm_yes">Ya, akhiri</string>
     <string name="action_send">Kirim</string>
-    <string name="action_attach_file">File</string>
+    <string name="action_attach_file">Kirim file</string>
+    <string name="action_record_vn">Rekam VN</string>
+    <string name="action_stop_vn">Selesai rekam</string>
+    <string name="action_discard">Buang</string>
+    <string name="action_play">Putar</string>
+    <string name="action_pause">Jeda</string>
     <string name="action_accept_transfer">Terima</string>
     <string name="action_reject_transfer">Tolak</string>
     <string name="action_cancel_transfer">Batalkan</string>
@@ -43,6 +48,11 @@
     <string name="permission_rationale_participant_api31">TempChat membutuhkan izin Perangkat Terdekat (Bluetooth) untuk menemukan dan terhubung ke ponsel Pembuat sesi di sekitar Anda.</string>
     <string name="permission_rationale_participant_legacy">Pada Android 10 hingga 11, sistem Android mewajibkan izin Lokasi untuk memindai perangkat Bluetooth di sekitar. TempChat tidak mengumpulkan atau menyimpan lokasi Anda.</string>
 
+    <string name="mic_rationale_title">Izin mikrofon diperlukan</string>
+    <string name="mic_rationale_body">TempChat membutuhkan izin Mikrofon hanya saat Anda merekam voice note. Rekaman suara tidak dikirim sebelum Anda mempratinjau dan menekan Kirim.</string>
+    <string name="mic_denied_message">Izin mikrofon ditolak. Berikan izin mikrofon agar dapat merekam voice note.</string>
+    <string name="mic_permanently_denied_message">Izin mikrofon ditolak permanen. Buka Pengaturan aplikasi untuk mengaktifkan izin Mikrofon.</string>
+
     <string name="host_waiting_title">Menunggu peserta bergabung</string>
     <string name="host_waiting_body">Pastikan Bluetooth aktif dan tekan tombol di bawah bila perangkat lawan belum menemukan ponsel ini. Minta rekan Anda memilih Gabung sesi di TempChat.</string>
 
@@ -54,17 +64,21 @@
     <string name="join_connecting_to">Menghubungkan ke %1$s...</string>
 
     <string name="chat_empty_title">Sesi tersambung dengan %1$s</string>
-    <string name="chat_empty_body">Belum ada pesan. Kirim teks atau pilih file untuk memulai. Semua isi sesi hanya tersimpan sementara dan akan dihapus saat sesi berakhir.</string>
+    <string name="chat_empty_body">Belum ada pesan. Kirim teks, rekam voice note, atau pilih file untuk memulai. Semua isi sesi hanya tersimpan sementara dan akan dihapus saat sesi berakhir.</string>
     <string name="chat_input_placeholder">Tulis pesan sementara...</string>
     <string name="chat_sender_local">Anda</string>
     <string name="chat_status_sending">Mengirim...</string>
     <string name="chat_status_failed">Gagal dikirim</string>
 
+    <string name="vn_recording_label">Merekam VN · %1$s</string>
+    <string name="vn_preview_title">Pratinjau Voice Note</string>
+    <string name="vn_preview_note">Rekaman suara hanya dikirim setelah Anda menekan Kirim.</string>
+
     <string name="attachment_preview_title">Pratinjau lampiran</string>
-    <string name="attachment_preview_note">File baru akan ditransfer setelah penerima menekan Terima.</string>
-    <string name="attachment_status_staging">Menyiapkan file...</string>
+    <string name="attachment_preview_note">Lampiran baru akan ditransfer setelah penerima menekan Terima.</string>
+    <string name="attachment_status_staging">Menyiapkan lampiran...</string>
     <string name="attachment_status_waiting_accept">Menunggu persetujuan penerima...</string>
-    <string name="attachment_status_incoming_offer">Permintaan kirim file masuk</string>
+    <string name="attachment_status_incoming_offer">Permintaan kirim lampiran masuk</string>
     <string name="attachment_status_completed">Transfer selesai</string>
     <string name="attachment_status_rejected">Transfer ditolak</string>
     <string name="attachment_status_cancelled">Transfer dibatalkan</string>

@@ -4,6 +4,7 @@ import com.tempchat.app.bluetooth.BluetoothAvailability
 import com.tempchat.app.bluetooth.BluetoothController
 import com.tempchat.app.bluetooth.BluetoothDeviceItem
 import com.tempchat.app.bluetooth.BluetoothTransportEvent
+import com.tempchat.app.media.VoiceNoteRecorder
 import com.tempchat.app.protocol.AttachmentKind
 import com.tempchat.app.protocol.AttachmentMetadata
 import com.tempchat.app.protocol.AttachmentProtocol
@@ -190,6 +191,57 @@ class AttachmentTransferTest {
             assertTrue(controller.sentFrames.isEmpty())
             assertTrue(manager.uiState.value.timelineItems.isEmpty())
             assertNotNull(manager.uiState.value.statusMessage)
+        } finally {
+            sandbox.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun voiceNotePreservesDurationMetadataAndCleansUpOnSessionEnd() {
+        val sandbox = Files.createTempDirectory("tempchat_vn_test").toFile()
+        try {
+            val storage = TempStorageManager(File(sandbox, "files"), File(sandbox, "cache"))
+            val controller = RecordingBluetoothController()
+            val manager = SessionManager(storage, controller, Dispatchers.Unconfined)
+
+            manager.startRoleEntry(SessionRole.PARTICIPANT, hasRequiredPermissions = true)
+            controller.emit(BluetoothTransportEvent.Connected("Host Phone"))
+
+            val audioBytes = ByteArray(1_024) { 7 }
+            val vnMeta = AttachmentMetadata(
+                id = "vn-1",
+                fileName = "voice_note.m4a",
+                mimeType = "audio/mp4",
+                sizeBytes = audioBytes.size.toLong(),
+                kind = AttachmentKind.VOICE_NOTE,
+                durationMillis = 65_000L,
+            )
+
+            assertEquals("00:00", VoiceNoteRecorder.formatDuration(0L))
+            assertEquals("01:05", VoiceNoteRecorder.formatDuration(65_000L))
+
+            controller.emit(BluetoothTransportEvent.FrameReceived(AttachmentProtocol.encodeOffer(vnMeta)))
+            manager.acceptIncomingAttachment("vn-1")
+            controller.emit(
+                BluetoothTransportEvent.FrameReceived(
+                    AttachmentProtocol.encodeChunk(TransferChunk("vn-1", 0, audioBytes))
+                )
+            )
+            controller.emit(
+                BluetoothTransportEvent.FrameReceived(
+                    AttachmentProtocol.encodeDecision(PacketType.TRANSFER_COMPLETE, "vn-1")
+                )
+            )
+
+            val receivedVn = manager.uiState.value.timelineItems.single() as AttachmentMessageItem
+            assertEquals(AttachmentTransferStatus.COMPLETED, receivedVn.transferStatus)
+            assertEquals(65_000L, receivedVn.metadata.durationMillis)
+            val savedPath = receivedVn.localTempFilePath
+            assertNotNull(savedPath)
+            assertTrue(File(savedPath!!).exists())
+
+            manager.endSession()
+            assertFalse(File(savedPath).exists())
         } finally {
             sandbox.deleteRecursively()
         }
